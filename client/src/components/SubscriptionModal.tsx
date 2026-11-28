@@ -58,9 +58,16 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
   const [billingCycle, setBillingCycle] = useState<'monthly' | 'yearly'>('yearly');
   const [selectedPlanId, setSelectedPlanId] = useState<'student_pro' | 'researcher_pro' | 'lifetime'>('student_pro');
 
-  // Payment Gateway Options
-  const [gatewayType, setGatewayType] = useState<'card' | 'upi' | 'stripe'>('card');
-  const [stripeConfig, setStripeConfig] = useState<{ stripeEnabled: boolean; publishableKey: string } | null>(null);
+  // Payment Gateway Options: Razorpay (Default & Official), Direct Card, Instant UPI, Stripe
+  const [gatewayType, setGatewayType] = useState<'razorpay' | 'card' | 'upi' | 'stripe'>('razorpay');
+  const [gatewayConfig, setGatewayConfig] = useState<{
+    razorpayEnabled: boolean;
+    razorpayKeyId: string;
+    stripeEnabled: boolean;
+    publishableKey: string;
+    currency: string;
+    methods: string[];
+  } | null>(null);
 
   // Card Form State
   const [cardNumber, setCardNumber] = useState('4242 4242 4242 4242');
@@ -85,6 +92,7 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
   const [receiptData, setReceiptData] = useState<{
     transactionId: string;
     amount: number;
+    currency?: string;
     planName: string;
     billingCycle: string;
     date: string;
@@ -95,9 +103,26 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
   const [processing, setProcessing] = useState<boolean>(false);
   const [devSimulating, setDevSimulating] = useState<boolean>(false);
 
+  // Dynamic Loader for Razorpay Checkout JS
+  const loadRazorpayScript = (): Promise<boolean> => {
+    return new Promise((resolve) => {
+      if ((window as any).Razorpay) return resolve(true);
+      const existing = document.getElementById('razorpay-checkout-script');
+      if (existing) return resolve(true);
+      const script = document.createElement('script');
+      script.id = 'razorpay-checkout-script';
+      script.src = 'https://checkout.razorpay.com/v1/checkout.js';
+      script.onload = () => resolve(true);
+      script.onerror = () => resolve(false);
+      document.body.appendChild(script);
+    });
+  };
+
   useEffect(() => {
     if (isOpen) {
-      api.getGatewayConfig().then(setStripeConfig).catch(() => null);
+      api.getGatewayConfig().then((cfg) => {
+        setGatewayConfig(cfg);
+      }).catch(() => null);
     }
   }, [isOpen]);
 
@@ -124,7 +149,7 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
     else setCardBrand('generic');
   };
 
-  // Calculate pricing
+  // Calculate pricing in USD
   const calculatePrice = (planId: 'student_pro' | 'researcher_pro' | 'lifetime') => {
     if (planId === 'lifetime') return 79.0;
     if (planId === 'researcher_pro') {
@@ -133,9 +158,23 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
     return billingCycle === 'yearly' ? 3.99 * 12 : 4.99;
   };
 
+  // Calculate pricing in INR (Official Razorpay Currency)
+  const calculateInrPrice = (planId: 'student_pro' | 'researcher_pro' | 'lifetime') => {
+    if (planId === 'lifetime') return 6499;
+    if (planId === 'researcher_pro') {
+      return billingCycle === 'yearly' ? 7699 : 799;
+    }
+    return billingCycle === 'yearly' ? 3899 : 399;
+  };
+
   const currentPlanBasePrice = calculatePrice(selectedPlanId);
   const discountAmount = Number(((currentPlanBasePrice * discountPercent) / 100).toFixed(2));
   const finalDue = Math.max(0.99, Number((currentPlanBasePrice - discountAmount).toFixed(2)));
+
+  const currentInrBase = calculateInrPrice(selectedPlanId);
+  const inrDiscount = Math.round((currentInrBase * discountPercent) / 100);
+  const finalInr = Math.max(49, currentInrBase - inrDiscount);
+
   const planName =
     selectedPlanId === 'lifetime'
       ? 'Lifetime Founder Vault'
@@ -163,7 +202,103 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
   const handleInitiatePayment = async (e: React.FormEvent) => {
     e.preventDefault();
 
-    // If Stripe hosted checkout was chosen
+    // 1. Razorpay Official Flow (UPI, RuPay, Indian & International Cards, NetBanking)
+    if (gatewayType === 'razorpay') {
+      setProcessing(true);
+      try {
+        const orderRes = await api.createRazorpayOrder({
+          planId: selectedPlanId,
+          billingCycle: selectedPlanId === 'lifetime' ? 'lifetime' : billingCycle,
+          promoCode: appliedPromo || undefined,
+        });
+
+        if (orderRes.fallbackToInApp) {
+          info('Razorpay keys not yet set in server/.env. Routing to direct card/UPI gateway...');
+          setGatewayType('card');
+          setStage('otp_verify');
+          setOtpTimer(120);
+          return;
+        }
+
+        if (orderRes.orderId && orderRes.keyId) {
+          const loaded = await loadRazorpayScript();
+          if (!loaded) {
+            toastError('Failed to load Razorpay Checkout script. Please check your internet connection.');
+            setProcessing(false);
+            return;
+          }
+
+          const options = {
+            key: orderRes.keyId,
+            amount: orderRes.amount,
+            currency: orderRes.currency || 'INR',
+            name: 'DevBrain Knowledge Vault',
+            description: `${orderRes.planName || planName} (${billingCycle})`,
+            order_id: orderRes.orderId,
+            prefill: {
+              name: user.name || '',
+              email: user.email || '',
+            },
+            theme: {
+              color: '#0284c7', // Sky-600
+            },
+            handler: async (response: any) => {
+              try {
+                setProcessing(true);
+                const verifyRes = await api.verifyRazorpayPayment({
+                  razorpay_order_id: response.razorpay_order_id,
+                  razorpay_payment_id: response.razorpay_payment_id,
+                  razorpay_signature: response.razorpay_signature,
+                  planId: selectedPlanId,
+                  billingCycle: selectedPlanId === 'lifetime' ? 'lifetime' : billingCycle,
+                  amount: orderRes.amount,
+                });
+
+                setReceiptData({
+                  transactionId: verifyRes.transactionId || response.razorpay_payment_id,
+                  amount: (orderRes.amount || 0) / 100,
+                  currency: 'INR',
+                  planName: orderRes.planName || planName,
+                  billingCycle: selectedPlanId === 'lifetime' ? 'Lifetime' : billingCycle === 'yearly' ? 'Annual' : 'Monthly',
+                  date: new Date().toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit' }),
+                  paymentMethod: `Razorpay (${response.razorpay_payment_id})`,
+                  authCode: `RZP_${response.razorpay_payment_id.slice(-6).toUpperCase()}`,
+                });
+
+                onUserUpdated(verifyRes.user);
+                setStage('receipt');
+                success(verifyRes.message || 'Razorpay payment successfully verified!');
+              } catch (err: any) {
+                toastError(err.message || 'Payment verification failed');
+              } finally {
+                setProcessing(false);
+              }
+            },
+            modal: {
+              ondismiss: () => {
+                info('Razorpay checkout window was closed.');
+                setProcessing(false);
+              },
+            },
+          };
+
+          const rzp = new (window as any).Razorpay(options);
+          rzp.on('payment.failed', (resp: any) => {
+            toastError(`Razorpay payment failed: ${resp.error?.description || 'Transaction declined'}`);
+            setProcessing(false);
+          });
+          rzp.open();
+          return;
+        }
+      } catch (err: any) {
+        toastError(`Razorpay checkout notice: ${err.message}.`);
+      } finally {
+        setProcessing(false);
+      }
+      return;
+    }
+
+    // 2. If Stripe hosted checkout was chosen
     if (gatewayType === 'stripe') {
       setProcessing(true);
       try {
@@ -620,11 +755,11 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
                 </div>
                 <div className="text-right">
                   <span className="text-2xl font-black text-slate-900 dark:text-white block">
-                    ${finalDue} USD
+                    {gatewayType === 'razorpay' ? `₹${finalInr} INR` : `$${finalDue} USD`}
                   </span>
                   {discountPercent > 0 && (
                     <span className="text-xs text-emerald-600 dark:text-emerald-400 font-bold block">
-                      Saved {discountPercent}% (-${discountAmount})
+                      Saved {discountPercent}% ({gatewayType === 'razorpay' ? `-₹${inrDiscount}` : `-$${discountAmount}`})
                     </span>
                   )}
                 </div>
@@ -635,50 +770,144 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
                 <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-2">
                   Select Payment Gateway
                 </label>
-                <div className="grid grid-cols-3 gap-3">
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => setGatewayType('razorpay')}
+                    className={`p-3 rounded-2xl border text-xs font-semibold flex flex-col items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                      gatewayType === 'razorpay'
+                        ? 'bg-sky-50 dark:bg-sky-950/50 border-sky-500 text-sky-700 dark:text-sky-300 shadow-sm ring-2 ring-sky-500/25'
+                        : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400'
+                    }`}
+                  >
+                    <Zap className="w-4 h-4 text-sky-500" />
+                    <span className="font-bold">Razorpay</span>
+                    <span className="text-[10px] text-slate-400">UPI / Cards / NetBanking</span>
+                  </button>
+
                   <button
                     type="button"
                     onClick={() => setGatewayType('card')}
-                    className={`p-3 rounded-2xl border text-xs font-semibold flex flex-col sm:flex-row items-center justify-center gap-2 transition-all cursor-pointer ${
+                    className={`p-3 rounded-2xl border text-xs font-semibold flex flex-col items-center justify-center gap-1.5 transition-all cursor-pointer ${
                       gatewayType === 'card'
                         ? 'bg-sky-50 dark:bg-sky-950/40 border-sky-400 text-sky-700 dark:text-sky-300 shadow-sm'
                         : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400'
                     }`}
                   >
                     <CreditCard className="w-4 h-4 text-sky-500" />
-                    <span>Credit / Debit Card</span>
+                    <span className="font-bold">Direct Card</span>
+                    <span className="text-[10px] text-slate-400">3D-Secure 2FA</span>
                   </button>
 
                   <button
                     type="button"
                     onClick={() => setGatewayType('upi')}
-                    className={`p-3 rounded-2xl border text-xs font-semibold flex flex-col sm:flex-row items-center justify-center gap-2 transition-all cursor-pointer ${
+                    className={`p-3 rounded-2xl border text-xs font-semibold flex flex-col items-center justify-center gap-1.5 transition-all cursor-pointer ${
                       gatewayType === 'upi'
-                        ? 'bg-sky-50 dark:bg-sky-950/40 border-sky-400 text-sky-700 dark:text-sky-300 shadow-sm'
+                        ? 'bg-amber-50 dark:bg-amber-950/40 border-amber-400 text-amber-700 dark:text-amber-300 shadow-sm'
                         : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400'
                     }`}
                   >
-                    <Zap className="w-4 h-4 text-amber-500" />
-                    <span>UPI / QR / GPay</span>
+                    <Smartphone className="w-4 h-4 text-amber-500" />
+                    <span className="font-bold">Instant UPI</span>
+                    <span className="text-[10px] text-slate-400">QR / VPA Scan</span>
                   </button>
 
                   <button
                     type="button"
                     onClick={() => setGatewayType('stripe')}
-                    className={`p-3 rounded-2xl border text-xs font-semibold flex flex-col sm:flex-row items-center justify-center gap-2 transition-all cursor-pointer ${
+                    className={`p-3 rounded-2xl border text-xs font-semibold flex flex-col items-center justify-center gap-1.5 transition-all cursor-pointer ${
                       gatewayType === 'stripe'
                         ? 'bg-indigo-50 dark:bg-indigo-950/40 border-indigo-400 text-indigo-700 dark:text-indigo-300 shadow-sm'
                         : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400'
                     }`}
                   >
                     <ExternalLink className="w-4 h-4 text-indigo-500" />
-                    <span>Stripe Checkout</span>
+                    <span className="font-bold">Stripe</span>
+                    <span className="text-[10px] text-slate-400">Global Checkout</span>
                   </button>
                 </div>
               </div>
 
               {/* Gateway-specific Form */}
               <form onSubmit={handleInitiatePayment} className="space-y-4">
+                {gatewayType === 'razorpay' && (
+                  <div className="p-4 rounded-2xl bg-gradient-to-b from-sky-50/70 to-blue-50/40 dark:from-sky-950/30 dark:to-slate-900 border border-sky-200 dark:border-sky-800 space-y-3.5 shadow-sm">
+                    <div className="flex items-center justify-between pb-2 border-b border-sky-100 dark:border-sky-900/50">
+                      <div className="flex items-center gap-2">
+                        <div className="w-7 h-7 rounded-lg bg-sky-600 text-white flex items-center justify-center font-black text-xs shadow-sm">
+                          ₹
+                        </div>
+                        <div>
+                          <span className="text-xs font-bold text-slate-900 dark:text-white block">
+                            Razorpay Official Secure Checkout
+                          </span>
+                          <span className="text-[10px] text-slate-500 dark:text-slate-400">
+                            100% RBI Compliant • 256-Bit SSL Secured
+                          </span>
+                        </div>
+                      </div>
+                      <span className="px-2 py-0.5 rounded-full bg-sky-500/15 text-sky-700 dark:text-sky-300 text-[10px] font-bold">
+                        Instant UPI & Cards
+                      </span>
+                    </div>
+
+                    {/* Supported methods badges */}
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px]">
+                      <div className="p-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 flex items-center gap-1.5 font-medium text-slate-700 dark:text-slate-300">
+                        <Zap className="w-3.5 h-3.5 text-amber-500 flex-shrink-0" />
+                        <span>UPI / GPay / PhonePe</span>
+                      </div>
+                      <div className="p-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 flex items-center gap-1.5 font-medium text-slate-700 dark:text-slate-300">
+                        <CreditCard className="w-3.5 h-3.5 text-blue-500 flex-shrink-0" />
+                        <span>RuPay / Visa / Master</span>
+                      </div>
+                      <div className="p-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 flex items-center gap-1.5 font-medium text-slate-700 dark:text-slate-300">
+                        <ShieldCheck className="w-3.5 h-3.5 text-emerald-500 flex-shrink-0" />
+                        <span>50+ NetBanking Banks</span>
+                      </div>
+                      <div className="p-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 flex items-center gap-1.5 font-medium text-slate-700 dark:text-slate-300">
+                        <Smartphone className="w-3.5 h-3.5 text-purple-500 flex-shrink-0" />
+                        <span>Paytm & Wallets</span>
+                      </div>
+                    </div>
+
+                    {/* Order & INR Price Details */}
+                    <div className="p-3 rounded-xl bg-white dark:bg-slate-950 border border-sky-100 dark:border-sky-900/60 flex items-center justify-between">
+                      <div>
+                        <span className="text-[10px] font-bold uppercase text-slate-400 block">Total Due</span>
+                        <div className="flex items-baseline gap-1.5">
+                          <span className="text-xl font-black text-slate-900 dark:text-white">₹{finalInr} INR</span>
+                          <span className="text-[11px] text-slate-400">(${finalDue} USD equiv.)</span>
+                        </div>
+                      </div>
+                      <div className="text-right">
+                        <span className="text-[10px] text-slate-400 block">Payer Account</span>
+                        <span className="text-xs font-semibold text-slate-700 dark:text-slate-300">{user.email}</span>
+                      </div>
+                    </div>
+
+                    {/* Live Keys Status Box */}
+                    {gatewayConfig?.razorpayEnabled ? (
+                      <div className="p-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-800 dark:text-emerald-300 text-[11px] flex items-center gap-2">
+                        <CheckCircle2 className="w-4 h-4 text-emerald-500 flex-shrink-0" />
+                        <span>
+                          <strong>Razorpay Live Ready:</strong> Key ID linked (<code>{gatewayConfig.razorpayKeyId.slice(0, 8)}...{gatewayConfig.razorpayKeyId.slice(-4)}</code>). Official modal opens on click.
+                        </span>
+                      </div>
+                    ) : (
+                      <div className="p-3 rounded-xl bg-sky-500/10 border border-sky-500/30 text-sky-900 dark:text-sky-200 text-[11px] space-y-1">
+                        <div className="flex items-center gap-1.5 font-bold">
+                          <Key className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400" />
+                          <span>Direct Key Configuration</span>
+                        </div>
+                        <p className="text-[11px] leading-relaxed text-slate-600 dark:text-slate-300">
+                          Paste your <code>RAZORPAY_KEY_ID</code> and <code>RAZORPAY_KEY_SECRET</code> in <code>server/.env</code> to accept live UPI, QR, RuPay & Cards.
+                        </p>
+                      </div>
+                    )}
+                  </div>
+                )}
                 {gatewayType === 'card' && (
                   <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-3.5 shadow-sm">
                     <div className="flex items-center justify-between pb-2 border-b border-slate-100 dark:border-slate-800">
@@ -795,7 +1024,7 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
                     <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-300">
                       You will be securely routed to Stripe's checkout portal with 1-click support for <strong>Apple Pay</strong>, <strong>Google Pay</strong>, and all international currencies.
                     </p>
-                    {stripeConfig && !stripeConfig.stripeEnabled && (
+                    {gatewayConfig && !gatewayConfig.stripeEnabled && (
                       <div className="p-2.5 rounded-lg bg-amber-500/15 border border-amber-500/30 text-amber-800 dark:text-amber-300 text-[11px]">
                         ℹ️ Note: <code>STRIPE_SECRET_KEY</code> is not currently set in <code>server/.env</code>. Clicking proceed will test connection and route seamlessly to the direct in-app card processor.
                       </div>
@@ -837,6 +1066,8 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
                     <span>
                       {processing
                         ? 'Connecting to Payment Gate...'
+                        : gatewayType === 'razorpay'
+                        ? `Pay ₹${finalInr} with Razorpay (UPI / Cards / NetBanking)`
                         : gatewayType === 'stripe'
                         ? `Proceed to Stripe Checkout ($${finalDue} USD)`
                         : `Authorize & Pay $${finalDue} USD`}
@@ -965,7 +1196,7 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
                     <span className="text-[10px] text-slate-400 block">{receiptData.billingCycle} Subscription Plan</span>
                   </div>
                   <span className="text-base font-black text-slate-900 dark:text-white">
-                    ${receiptData.amount.toFixed(2)} USD
+                    {receiptData.currency === 'INR' ? `₹${receiptData.amount} INR` : `$${receiptData.amount.toFixed(2)} USD`}
                   </span>
                 </div>
 

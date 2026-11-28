@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import multer from 'multer';
 import crypto from 'node:crypto';
 import Stripe from 'stripe';
+import Razorpay from 'razorpay';
 import { db, initDB, uploadsDir } from './db.js';
 import { askAI, askGemini } from './ai.js';
 import { uploadToSupabase } from './supabase.js';
@@ -22,13 +23,24 @@ const __dirname = path.dirname(__filename);
 const app = express();
 const PORT = process.env.PORT || 5000;
 
+// Initialize Razorpay Client if Key ID & Key Secret are provided
+const razorpayKeyId = process.env.RAZORPAY_KEY_ID || '';
+const razorpayKeySecret = process.env.RAZORPAY_KEY_SECRET || '';
+const razorpay = (razorpayKeyId && razorpayKeySecret)
+  ? new Razorpay({ key_id: razorpayKeyId, key_secret: razorpayKeySecret })
+  : null;
+
+if (razorpay) {
+  console.log('💳 [Razorpay] Live Razorpay payment gateway initialized successfully.');
+} else {
+  console.log('💳 [Razorpay] Set RAZORPAY_KEY_ID & RAZORPAY_KEY_SECRET in server/.env to enable live Razorpay Checkout.');
+}
+
 // Initialize Stripe Client if API key is provided
 const stripeSecretKey = process.env.STRIPE_SECRET_KEY || '';
 const stripe = stripeSecretKey ? new Stripe(stripeSecretKey) : null;
 if (stripe) {
   console.log('💳 [Stripe] Live Stripe payment gateway client initialized.');
-} else {
-  console.log('💳 [Payment Gate] Running in Dual Gateway Mode (Integrated In-App Cards & UPI + Stripe ready via STRIPE_SECRET_KEY).');
 }
 
 // ==========================================
@@ -1457,14 +1469,205 @@ app.get('/api/subscription/history', requireAuth, (req, res) => {
   }
 });
 
-// Check gateway configuration (Stripe live status, etc.)
+// Check gateway configuration (Razorpay, Stripe live status, etc.)
 app.get('/api/subscription/gateway-config', (req, res) => {
   res.json({
+    razorpayEnabled: Boolean(razorpayKeyId && razorpayKeySecret),
+    razorpayKeyId: razorpayKeyId || '',
     stripeEnabled: Boolean(stripe),
     publishableKey: process.env.STRIPE_PUBLISHABLE_KEY || '',
-    currency: 'USD',
-    methods: ['stripe_checkout', 'credit_card', 'upi_instant', 'paypal']
+    currency: 'INR',
+    methods: ['razorpay', 'stripe_checkout', 'credit_card', 'upi_instant', 'paypal']
   });
+});
+
+// ==========================================
+// RAZORPAY PAYMENT GATEWAY ENDPOINTS
+// ==========================================
+
+// 1. Create Razorpay Order
+app.post('/api/subscription/razorpay/create-order', requireAuth, async (req, res) => {
+  try {
+    const { planId, billingCycle, promoCode } = req.body;
+    let baseInr = 399;
+    let planName = 'Student & Scholar Pro';
+
+    if (planId === 'researcher_pro') {
+      baseInr = billingCycle === 'yearly' ? 7699 : 799;
+      planName = 'Engineer & Researcher Pro';
+    } else if (planId === 'lifetime') {
+      baseInr = 6499;
+      planName = 'Lifetime Founder Vault';
+    } else {
+      baseInr = billingCycle === 'yearly' ? 3899 : 399;
+      planName = 'Student & Scholar Pro';
+    }
+
+    let discountPercent = 0;
+    if (promoCode) {
+      const code = String(promoCode).trim().toUpperCase();
+      if (code === 'STUDENT50' || code === 'SCHOLAR50') discountPercent = 50;
+      else if (code === 'DEV20' || code === 'WELCOME20') discountPercent = 20;
+    }
+
+    const finalInr = Math.max(49, Math.round(baseInr * (1 - discountPercent / 100)));
+    const amountInPaise = finalInr * 100;
+
+    if (!razorpay) {
+      return res.json({
+        fallbackToInApp: true,
+        message: 'Razorpay keys not configured in server/.env. Paste RAZORPAY_KEY_ID & RAZORPAY_KEY_SECRET to activate live Razorpay.',
+        finalInr,
+        planName,
+        keyId: '',
+      });
+    }
+
+    const receipt = `rcpt_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`;
+    const order = await razorpay.orders.create({
+      amount: amountInPaise,
+      currency: 'INR',
+      receipt,
+      notes: {
+        userId: req.user.id,
+        userEmail: req.user.email,
+        planId: planId || 'student_pro',
+        billingCycle: billingCycle || 'monthly',
+        planName,
+      },
+    });
+
+    res.json({
+      success: true,
+      orderId: order.id,
+      amount: order.amount,
+      currency: order.currency,
+      keyId: razorpayKeyId,
+      planName,
+      finalInr,
+      user: {
+        name: req.user.name,
+        email: req.user.email,
+      },
+    });
+  } catch (err) {
+    console.error('Razorpay order creation error:', err);
+    res.status(500).json({ error: err.message || 'Failed to create Razorpay order' });
+  }
+});
+
+// 2. Verify Razorpay Payment Signature
+app.post('/api/subscription/razorpay/verify-payment', requireAuth, async (req, res) => {
+  try {
+    const { razorpay_order_id, razorpay_payment_id, razorpay_signature, planId, billingCycle, amount } = req.body;
+
+    if (!razorpay_order_id || !razorpay_payment_id || !razorpay_signature) {
+      return res.status(400).json({ error: 'Missing Razorpay verification parameters.' });
+    }
+
+    if (!razorpayKeySecret) {
+      return res.status(500).json({ error: 'Razorpay Key Secret is not configured in server/.env.' });
+    }
+
+    // Verify HMAC SHA-256 signature
+    const body = `${razorpay_order_id}|${razorpay_payment_id}`;
+    const expectedSignature = crypto
+      .createHmac('sha256', razorpayKeySecret)
+      .update(body)
+      .digest('hex');
+
+    if (expectedSignature !== razorpay_signature) {
+      return res.status(400).json({ error: 'Payment verification failed: Invalid Razorpay signature.' });
+    }
+
+    // Calculate expiration date
+    const now = new Date();
+    let expiresAt = null;
+    const targetPlan = planId || 'student_pro';
+    if (targetPlan === 'lifetime') {
+      expiresAt = new Date(now.getFullYear() + 100, now.getMonth(), now.getDate()).toISOString();
+    } else if (billingCycle === 'yearly') {
+      expiresAt = new Date(now.getFullYear() + 1, now.getMonth(), now.getDate()).toISOString();
+    } else {
+      expiresAt = new Date(now.getFullYear(), now.getMonth() + 1, now.getDate()).toISOString();
+    }
+
+    const planName = targetPlan === 'lifetime' ? 'Lifetime Founder Vault' : targetPlan === 'researcher_pro' ? 'Engineer & Researcher Pro' : 'Student & Scholar Pro';
+    const paymentId = `pay_rzp_${Date.now()}`;
+    const finalAmount = amount ? amount / 100 : 399;
+
+    // Record payment in SQLite
+    db.prepare(`
+      INSERT INTO payments (id, user_id, plan_id, plan_name, amount, currency, billing_cycle, payment_method, status, transaction_id, created_at)
+      VALUES (?, ?, ?, ?, ?, 'INR', ?, 'razorpay', 'completed', ?, datetime('now'))
+    `).run(paymentId, req.user.id, targetPlan, planName, finalAmount, billingCycle || 'monthly', razorpay_payment_id);
+
+    // Update in SQLite
+    db.prepare(`
+      UPDATE users
+      SET subscription_tier = ?, subscription_status = 'active', subscription_expires_at = ?
+      WHERE id = ?
+    `).run(targetPlan, expiresAt, req.user.id);
+
+    // Update in MongoDB Atlas (Primary Authority)
+    if (isMongoConnected()) {
+      try {
+        await MongoUser.findByIdAndUpdate(req.user.id, {
+          subscription_tier: targetPlan,
+          subscription_status: 'active',
+          subscription_expires_at: expiresAt,
+        });
+        console.log(`✅ [MongoDB Atlas] Razorpay verified: Activated ${targetPlan} for ${req.user.email}`);
+      } catch (e) {
+        console.warn('⚠️ [Razorpay] MongoDB update error:', e.message);
+      }
+    }
+
+    // Fetch refreshed user record
+    let updatedUser = null;
+    if (isMongoConnected()) {
+      try {
+        const doc = await MongoUser.findById(req.user.id).lean();
+        if (doc) {
+          updatedUser = {
+            id: doc._id,
+            name: doc.name,
+            email: doc.email,
+            institution: doc.institution || doc.college || '',
+            role: doc.role || 'Learner',
+            grade_or_level: doc.grade_or_level || doc.branch || 'General',
+            created_at: doc.created_at,
+            trial_ends_at: doc.trial_ends_at,
+            subscription_tier: doc.subscription_tier,
+            subscription_status: doc.subscription_status,
+            subscription_expires_at: doc.subscription_expires_at,
+          };
+        }
+      } catch (e) {}
+    }
+    if (!updatedUser) {
+      updatedUser = db.prepare(`
+        SELECT id, name, email, institution, role, grade_or_level, created_at,
+               trial_ends_at, subscription_tier, subscription_status, subscription_expires_at
+        FROM users WHERE id = ?
+      `).get(req.user.id);
+    }
+    const subInfo = getUserSubscriptionInfo(updatedUser);
+
+    res.json({
+      success: true,
+      message: `🎉 Success! Razorpay verified payment. Your ${planName} is active!`,
+      transactionId: razorpay_payment_id,
+      subscription: subInfo,
+      user: {
+        ...updatedUser,
+        subscription: subInfo,
+      },
+    });
+  } catch (err) {
+    console.error('Razorpay verification error:', err);
+    res.status(500).json({ error: err.message || 'Failed to verify Razorpay payment' });
+  }
 });
 
 // Create Stripe Checkout Session

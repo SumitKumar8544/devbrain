@@ -489,12 +489,69 @@ class ApiService {
     return json;
   }
 
-  async getGatewayConfig(): Promise<{ stripeEnabled: boolean; publishableKey: string; currency: string; methods: string[] }> {
+  async getGatewayConfig(): Promise<{
+    razorpayEnabled: boolean;
+    razorpayKeyId: string;
+    stripeEnabled: boolean;
+    publishableKey: string;
+    currency: string;
+    methods: string[];
+  }> {
     const res = await fetch(`${API_BASE}/subscription/gateway-config`, {
       headers: this.getHeaders(),
     });
     if (!res.ok) throw new Error('Failed to fetch gateway configuration');
     return res.json();
+  }
+
+  async createRazorpayOrder(data: {
+    planId: string;
+    billingCycle: 'monthly' | 'yearly' | 'lifetime';
+    promoCode?: string;
+  }): Promise<{
+    success?: boolean;
+    orderId?: string;
+    amount?: number;
+    currency?: string;
+    keyId?: string;
+    planName?: string;
+    finalInr?: number;
+    fallbackToInApp?: boolean;
+    message?: string;
+    user?: { name: string; email: string };
+  }> {
+    const res = await fetch(`${API_BASE}/subscription/razorpay/create-order`, {
+      method: 'POST',
+      headers: this.getHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify(data),
+    });
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.error || 'Razorpay order creation failed');
+    return json;
+  }
+
+  async verifyRazorpayPayment(data: {
+    razorpay_order_id: string;
+    razorpay_payment_id: string;
+    razorpay_signature: string;
+    planId: string;
+    billingCycle: string;
+    amount?: number;
+  }): Promise<{
+    success: boolean;
+    message: string;
+    transactionId: string;
+    subscription: any;
+    user: User;
+  }> {
+    const res = await fetch(`${API_BASE}/subscription/razorpay/verify-payment`, {
+      method: 'POST',
+      headers: this.getHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify(data),
+    });
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.error || 'Failed to verify Razorpay payment');
+    return json;
   }
 
   async createStripeCheckoutSession(data: {
