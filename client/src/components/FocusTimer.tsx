@@ -113,31 +113,31 @@ export const FocusTimer: React.FC = () => {
 
       {/* Popover Card */}
       {isOpen && (
-        <div className="absolute right-0 top-11 z-50 w-72 p-4 rounded-2xl bg-slate-900/98 border border-slate-700/90 shadow-2xl shadow-black/80 backdrop-blur-xl animate-in fade-in zoom-in-95">
-          <div className="flex items-center justify-between pb-3 border-b border-slate-800 mb-3">
+        <div className="absolute right-0 top-11 z-50 w-72 p-4 rounded-2xl bg-white/95 dark:bg-slate-900/98 border border-slate-200 dark:border-slate-800 shadow-2xl shadow-slate-900/15 dark:shadow-black/80 backdrop-blur-xl animate-in fade-in zoom-in-95">
+          <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800 mb-3">
             <div className="flex items-center gap-2">
-              <div className="w-6 h-6 rounded-md bg-amber-500/20 border border-amber-500/40 flex items-center justify-center text-amber-400">
+              <div className="w-6 h-6 rounded-md bg-amber-500/15 dark:bg-amber-500/20 border border-amber-500/30 dark:border-amber-500/40 flex items-center justify-center text-amber-600 dark:text-amber-400">
                 <Flame className="w-3.5 h-3.5" />
               </div>
-              <h4 className="text-xs font-bold text-slate-100 uppercase tracking-wider">Exam Sprint Timer</h4>
+              <h4 className="text-xs font-bold text-slate-900 dark:text-slate-100 uppercase tracking-wider">Exam Sprint Timer</h4>
             </div>
             <button
               onClick={() => setIsOpen(false)}
-              className="text-slate-400 hover:text-slate-200 p-1 rounded-md hover:bg-slate-800"
+              className="text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 p-1 rounded-md hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
             >
               <X className="w-3.5 h-3.5" />
             </button>
           </div>
 
           {/* Mode Switcher */}
-          <div className="grid grid-cols-2 gap-1.5 p-1 bg-slate-950 rounded-xl border border-slate-800 mb-4">
+          <div className="grid grid-cols-2 gap-1.5 p-1 bg-slate-100 dark:bg-slate-950 rounded-xl border border-slate-200/80 dark:border-slate-800 mb-4">
             <button
               type="button"
               onClick={() => switchMode('focus')}
-              className={`py-1.5 text-xs font-semibold rounded-lg flex items-center justify-center gap-1.5 transition-all ${
+              className={`py-1.5 text-xs font-semibold rounded-lg flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
                 mode === 'focus'
-                  ? 'bg-gradient-to-r from-amber-500/20 to-orange-500/20 border border-amber-500/40 text-amber-300'
-                  : 'text-slate-400 hover:text-slate-200'
+                  ? 'bg-white dark:bg-gradient-to-r dark:from-amber-500/20 dark:to-orange-500/20 border border-amber-500/40 text-amber-700 dark:text-amber-300 shadow-xs'
+                  : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
               }`}
             >
               <Flame className="w-3 h-3" />
@@ -146,10 +146,10 @@ export const FocusTimer: React.FC = () => {
             <button
               type="button"
               onClick={() => switchMode('break')}
-              className={`py-1.5 text-xs font-semibold rounded-lg flex items-center justify-center gap-1.5 transition-all ${
+              className={`py-1.5 text-xs font-semibold rounded-lg flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
                 mode === 'break'
-                  ? 'bg-gradient-to-r from-emerald-500/20 to-teal-500/20 border border-emerald-500/40 text-emerald-300'
-                  : 'text-slate-400 hover:text-slate-200'
+                  ? 'bg-white dark:bg-gradient-to-r dark:from-emerald-500/20 dark:to-teal-500/20 border border-emerald-500/40 text-emerald-700 dark:text-emerald-300 shadow-xs'
+                  : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
               }`}
             >
               <Coffee className="w-3 h-3" />
@@ -159,10 +159,10 @@ export const FocusTimer: React.FC = () => {
 
           {/* Large Time Display */}
           <div className="text-center py-2 mb-3">
-            <div className="text-4xl font-extrabold font-mono tracking-tight text-white mb-1">
+            <div className="text-4xl font-extrabold font-mono tracking-tight text-slate-900 dark:text-white mb-1">
               {formattedTime}
             </div>
-            <p className="text-[11px] text-slate-400">
+            <p className="text-[11px] text-slate-500 dark:text-slate-400">
               {mode === 'focus' ? 'Keep your phone away & lock in on core logic' : 'Hydrate, stretch, and let concepts consolidate'}
             </p>
           </div>
@@ -171,10 +171,10 @@ export const FocusTimer: React.FC = () => {
           <div className="flex items-center gap-2">
             <button
               onClick={toggleRun}
-              className={`flex-1 py-2 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-all shadow-md ${
+              className={`flex-1 py-2 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-all shadow-md cursor-pointer ${
                 isRunning
-                  ? 'bg-rose-500/20 hover:bg-rose-500/30 text-rose-300 border border-rose-500/40'
-                  : 'bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold'
+                  ? 'bg-rose-50 hover:bg-rose-100 dark:bg-rose-500/20 dark:hover:bg-rose-500/30 text-rose-700 dark:text-rose-300 border border-rose-300 dark:border-rose-500/40'
+                  : 'bg-gradient-to-r from-cyan-500 to-sky-600 hover:from-cyan-400 hover:to-sky-500 text-white font-bold shadow-cyan-500/20'
               }`}
             >
               {isRunning ? (
@@ -192,7 +192,7 @@ export const FocusTimer: React.FC = () => {
 
             <button
               onClick={resetTimer}
-              className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white border border-slate-700"
+              className="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white border border-slate-200 dark:border-slate-700 transition-colors cursor-pointer"
               title="Reset"
             >
               <RotateCcw className="w-3.5 h-3.5" />
@@ -200,9 +200,9 @@ export const FocusTimer: React.FC = () => {
           </div>
 
           {/* Sprints footer */}
-          <div className="mt-3 pt-2.5 border-t border-slate-800/80 flex items-center justify-between text-[11px] text-slate-400">
+          <div className="mt-3 pt-2.5 border-t border-slate-100 dark:border-slate-800/80 flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
             <span>Sprints completed today:</span>
-            <span className="font-bold text-amber-400">🔥 {sprintsCount}</span>
+            <span className="font-bold text-amber-600 dark:text-amber-400">🔥 {sprintsCount}</span>
           </div>
         </div>
       )}

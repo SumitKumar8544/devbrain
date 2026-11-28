@@ -245,7 +245,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             value={searchQuery}
             onChange={(e) => onSearchChange(e.target.value)}
             placeholder="Search notes, photos, PDFs, links..."
-            className="w-full pl-9 pr-8 py-1.5 bg-slate-950 text-slate-200 text-xs rounded-lg border border-slate-800 focus:outline-none focus:border-cyan-500"
+            className="w-full pl-9 pr-8 py-2 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 text-xs rounded-xl border border-slate-200 dark:border-slate-800 focus:outline-none focus:border-cyan-500 font-medium"
           />
         </div>
       </div>
