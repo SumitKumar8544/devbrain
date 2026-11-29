@@ -1,0 +1,68 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: devbrain-deployment
+  labels:
+    app: devbrain
+    tier: frontend-backend
+    version: v1
+spec:
+  replicas: 2
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  selector:
+    matchLabels:
+      app: devbrain
+  template:
+    metadata:
+      labels:
+        app: devbrain
+        tier: frontend-backend
+        version: v1
+    spec:
+      containers:
+        - name: devbrain
+          image: sumitkumar8544/devbrain:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 5000
+              name: http
+              protocol: TCP
+          envFrom:
+            - configMapRef:
+                name: devbrain-config
+            - secretRef:
+                name: devbrain-secret
+          volumeMounts:
+            - name: devbrain-storage
+              mountPath: /app/server/data
+          resources:
+            requests:
+              cpu: "100m"
+              memory: "128Mi"
+            limits:
+              cpu: "500m"
+              memory: "512Mi"
+          livenessProbe:
+            httpGet:
+              path: /api/health
+              port: 5000
+            initialDelaySeconds: 20
+            periodSeconds: 15
+            timeoutSeconds: 3
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /api/health
+              port: 5000
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 2
+      volumes:
+        - name: devbrain-storage
+          persistentVolumeClaim:
+            claimName: devbrain-data-pvc
