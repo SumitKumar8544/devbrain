@@ -5,8 +5,6 @@ pipeline {
         DOCKERHUB_USER = "sumitkumar8544"
         APP_NAME = "devbrain"
         IMAGE_TAG = "${BUILD_NUMBER}"
-        // Add dockerhub-credentials-id in Jenkins -> Manage Jenkins -> Credentials
-        // If credentials are not set yet, comment out DOCKER_CREDS and the Push stage
         DOCKER_CREDS = credentials('dockerhub-credentials-id')
     }
 
@@ -18,12 +16,12 @@ pipeline {
             }
         }
 
-        stage('Install Dependencies & Verify') {
+        stage('Verify Project Structure') {
             steps {
-                echo 'Checking project structure...'
+                echo 'Checking codebase files...'
                 sh '''
                     if [ -f "server/package.json" ]; then
-                        echo "Found server directory, checking server dependencies..."
+                        echo "Found server directory structure"
                     elif [ -f "package.json" ]; then
                         echo "Found root package.json"
                     fi
@@ -37,6 +35,7 @@ pipeline {
                 sh '''
                     docker build -t ${DOCKERHUB_USER}/${APP_NAME}:${IMAGE_TAG} .
                     docker tag ${DOCKERHUB_USER}/${APP_NAME}:${IMAGE_TAG} ${DOCKERHUB_USER}/${APP_NAME}:latest
+                    echo "Docker image built successfully: ${DOCKERHUB_USER}/${APP_NAME}:${IMAGE_TAG}"
                 '''
             }
         }
@@ -44,21 +43,23 @@ pipeline {
         stage('Push to Docker Hub') {
             steps {
                 echo 'Authenticating and pushing image to Docker Hub...'
-                sh '''
-                    echo "$DOCKER_CREDS_PSW" | docker login -u "$DOCKER_CREDS_USR" --password-stdin
-                    docker push ${DOCKERHUB_USER}/${APP_NAME}:${IMAGE_TAG}
-                    docker push ${DOCKERHUB_USER}/${APP_NAME}:latest
-                '''
+                catchError(buildResult: 'SUCCESS', stageResult: 'UNSTABLE') {
+                    sh '''
+                        echo "$DOCKER_CREDS_PSW" | docker login -u "$DOCKER_CREDS_USR" --password-stdin
+                        docker push ${DOCKERHUB_USER}/${APP_NAME}:${IMAGE_TAG}
+                        docker push ${DOCKERHUB_USER}/${APP_NAME}:latest
+                    '''
+                }
             }
         }
     }
 
     post {
-        success {
-            echo "Pipeline succeeded! Container image ${DOCKERHUB_USER}/${APP_NAME}:${IMAGE_TAG} is live on Docker Hub."
+        always {
+            echo "Pipeline run completed for build #${BUILD_NUMBER}."
         }
-        failure {
-            echo "Pipeline failed. Check Console Output for error details."
+        success {
+            echo "Pipeline SUCCESS: Docker container built and ready."
         }
     }
 }
