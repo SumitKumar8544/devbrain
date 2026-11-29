@@ -14,6 +14,28 @@ import { db, initDB, uploadsDir } from './db.js';
 import { askAI, askGemini } from './ai.js';
 import { uploadToSupabase } from './supabase.js';
 import { initMongo, isMongoConnected, MongoUser } from './mongo.js';
+import client from 'prom-client';
+
+// ==========================================
+// PROMETHEUS METRICS INSTRUMENTATION
+// ==========================================
+const prometheusRegister = new client.Registry();
+client.collectDefaultMetrics({ register: prometheusRegister, prefix: 'devbrain_' });
+
+const httpRequestCounter = new client.Counter({
+  name: 'http_requests_total',
+  help: 'Total number of HTTP requests handled by DevBrain API',
+  labelNames: ['method', 'route', 'status'],
+  registers: [prometheusRegister],
+});
+
+const httpRequestDuration = new client.Histogram({
+  name: 'http_request_duration_seconds',
+  help: 'Histogram of HTTP request durations in seconds',
+  labelNames: ['method', 'route', 'status'],
+  buckets: [0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5],
+  registers: [prometheusRegister],
+});
 
 dotenv.config();
 
@@ -115,6 +137,19 @@ app.options('*', cors());
 
 app.use(express.json({ limit: '20mb' }));
 app.use(express.urlencoded({ extended: true, limit: '20mb' }));
+
+// Prometheus HTTP Metrics Tracking Middleware
+app.use((req, res, next) => {
+  const start = process.hrtime();
+  res.on('finish', () => {
+    const [seconds, nanoseconds] = process.hrtime(start);
+    const duration = seconds + nanoseconds / 1e9;
+    const route = req.route ? req.route.path : req.path;
+    httpRequestCounter.inc({ method: req.method, route, status: String(res.statusCode) });
+    httpRequestDuration.observe({ method: req.method, route, status: String(res.statusCode) }, duration);
+  });
+  next();
+});
 
 // Serve uploaded photos, documents, and PDFs statically (local fallback)
 app.use('/uploads', express.static(uploadsDir));
@@ -280,6 +315,18 @@ app.get('/api/health', async (req, res) => {
     storage: 'Supabase Storage (Cloud) + Local Disk Fallback',
     time: new Date().toISOString()
   });
+});
+
+// ==========================================
+// PROMETHEUS SCRAPE ENDPOINT
+// ==========================================
+app.get('/metrics', async (req, res) => {
+  try {
+    res.setHeader('Content-Type', prometheusRegister.contentType);
+    res.end(await prometheusRegister.metrics());
+  } catch (err) {
+    res.status(500).end(err.message);
+  }
 });
 
 // ==========================================

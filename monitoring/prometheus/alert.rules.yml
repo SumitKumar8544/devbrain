@@ -1,0 +1,46 @@
+groups:
+  - name: devbrain_alerts
+    rules:
+      # 1. DevBrain Service Outage Alert
+      - alert: DevBrainServiceDown
+        expr: up{job="devbrain-app"} == 0
+        for: 30s
+        labels:
+          severity: critical
+          tier: application
+        annotations:
+          summary: "DevBrain Instance is DOWN"
+          description: "DevBrain API container on {{ $labels.instance }} has been unreachable for more than 30 seconds."
+
+      # 2. High Application Error Rate Alert
+      - alert: HighHttp5xxErrorRate
+        expr: (sum(rate(http_requests_total{status=~"5.."}[2m])) / sum(rate(http_requests_total[2m]))) * 100 > 5
+        for: 1m
+        labels:
+          severity: warning
+          tier: application
+        annotations:
+          summary: "Elevated HTTP 5xx Error Rate"
+          description: "HTTP 5xx server error rate exceeds 5% of total requests over the last 2 minutes."
+
+      # 3. High CPU Utilization Alert
+      - alert: HighContainerCpuUsage
+        expr: rate(process_cpu_seconds_total{job="devbrain-app"}[1m]) * 100 > 80
+        for: 2m
+        labels:
+          severity: warning
+          tier: infrastructure
+        annotations:
+          summary: "High CPU Usage Detected"
+          description: "DevBrain node CPU utilization is exceeding 80% (Current: {{ $value }}%)."
+
+      # 4. High Memory Consumption Alert
+      - alert: HighContainerMemoryUsage
+        expr: nodejs_heap_size_used_bytes{job="devbrain-app"} > 400000000
+        for: 2m
+        labels:
+          severity: warning
+          tier: infrastructure
+        annotations:
+          summary: "Node.js Heap Memory Spike"
+          description: "DevBrain Node.js heap memory usage exceeds 400 MB."

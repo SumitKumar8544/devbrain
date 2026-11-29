@@ -1,0 +1,79 @@
+services:
+  # 1. Prometheus Metrics Engine & Alerting Evaluator
+  prometheus:
+    image: prom/prometheus:v2.50.0
+    container_name: devbrain-prometheus
+    restart: unless-stopped
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./prometheus/alert.rules.yml:/etc/prometheus/alert.rules.yml:ro
+      - prometheus_data:/prometheus
+    command:
+      - '--config.file=/etc/prometheus/prometheus.yml'
+      - '--storage.tsdb.path=/prometheus'
+      - '--web.console.libraries=/usr/share/prometheus/console_libraries'
+      - '--web.console.templates=/usr/share/prometheus/consoles'
+      - '--web.enable-lifecycle'
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    networks:
+      - devbrain-monitoring
+
+  # 2. Grafana Visualization & Interactive Dashboards
+  grafana:
+    image: grafana/grafana:10.3.3
+    container_name: devbrain-grafana
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      - GF_SECURITY_ADMIN_USER=admin
+      - GF_SECURITY_ADMIN_PASSWORD=admin
+      - GF_USERS_ALLOW_SIGN_UP=false
+      - GF_INSTALL_PLUGINS=grafana-piechart-panel
+    volumes:
+      - ./grafana/provisioning/datasources:/etc/grafana/provisioning/datasources:ro
+      - ./grafana/provisioning/dashboards:/etc/grafana/provisioning/dashboards:ro
+      - grafana_data:/var/lib/grafana
+    depends_on:
+      - prometheus
+    networks:
+      - devbrain-monitoring
+
+  # 3. Node Exporter (Host System Resource Metrics)
+  node-exporter:
+    image: prom/node-exporter:v1.7.0
+    container_name: devbrain-node-exporter
+    restart: unless-stopped
+    ports:
+      - "9100:9100"
+    networks:
+      - devbrain-monitoring
+
+  # 4. cAdvisor (Container Resource Telemetry)
+  cadvisor:
+    image: gcr.io/cadvisor/cadvisor:v0.47.2
+    container_name: devbrain-cadvisor
+    restart: unless-stopped
+    ports:
+      - "8085:8080"
+    volumes:
+      - /:/rootfs:ro
+      - /var/run:/var/run:ro
+      - /sys:/sys:ro
+      - /var/lib/docker/:/var/lib/docker:ro
+    networks:
+      - devbrain-monitoring
+
+volumes:
+  prometheus_data:
+    name: devbrain_prometheus_data
+  grafana_data:
+    name: devbrain_grafana_data
+
+networks:
+  devbrain-monitoring:
+    name: devbrain-monitoring
+    driver: bridge

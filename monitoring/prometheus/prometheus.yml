@@ -1,0 +1,47 @@
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+  scrape_timeout: 10s
+
+# Alertmanager configuration (optional / extensible)
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets: []
+
+# Load alerting rules once and periodically evaluate them
+rule_files:
+  - "alert.rules.yml"
+
+# Scrape configurations
+scrape_configs:
+  # 1. DevBrain Application Service Scrape
+  - job_name: "devbrain-app"
+    metrics_path: "/metrics"
+    scrape_interval: 10s
+    static_configs:
+      - targets: ["host.docker.internal:5000", "app:5000"]
+        labels:
+          application: "devbrain"
+          environment: "production"
+          service: "api-backend"
+
+  # 2. Host Node Exporter (Host System Resource Metrics)
+  - job_name: "node-exporter"
+    static_configs:
+      - targets: ["node-exporter:9100"]
+        labels:
+          instance: "host-system"
+          role: "infrastructure"
+
+  # 3. cAdvisor (Container Resource Usage: CPU, Memory, Network)
+  - job_name: "cadvisor"
+    static_configs:
+      - targets: ["cadvisor:8080"]
+        labels:
+          role: "container-telemetry"
+
+  # 4. Prometheus Self-Monitoring
+  - job_name: "prometheus"
+    static_configs:
+      - targets: ["localhost:9090"]
