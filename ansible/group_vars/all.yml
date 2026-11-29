@@ -1,0 +1,49 @@
+---
+# Global Configuration Variables for DevBrain Deployment
+
+# Application Details
+app_name: devbrain
+app_version: latest
+docker_image: "sumitkumar8544/devbrain:latest"
+app_port: 5000
+host_port: 5000
+
+# Server Paths
+deploy_dir: /opt/devbrain
+app_data_dir: /opt/devbrain/data
+app_uploads_dir: /opt/devbrain/uploads
+
+# Git Repository
+git_repo_url: "https://github.com/SumitKumar8544/devbrain.git"
+git_branch: "main"
+
+# System User
+deploy_user: ubuntu
+
+# Runtime Environment Variables
+app_env:
+  PORT: "5000"
+  NODE_ENV: "production"
+  CLIENT_URL: "*"
+  MONGODB_URI: "mongodb+srv://devbrain_user:DevBrain2026@cluster0.devbrain.mongodb.net/devbrain?retryWrites=true&w=majority"
+  JWT_SECRET: "devbrain-super-secret-jwt-token-key-2026"
+  GEMINI_API_KEY: "demo-gemini-key"
+  OPENAI_API_KEY: "demo-openai-key"
+  NEXT_PUBLIC_SUPABASE_URL: "https://your-project.supabase.co"
+  NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "supabase-publishable-key-demo"
+  SUPABASE_URL: "https://your-project.supabase.co"
+  SUPABASE_KEY: "supabase-secret-key-demo"
+  SUPABASE_BUCKET: "vault"
+
+# Required System Packages
+system_packages:
+  - apt-transport-https
+  - ca-certificates
+  - curl
+  - gnupg
+  - lsb-release
+  - git
+  - ufw
+  - htop
+  - net-tools
+  - unattended-upgrades

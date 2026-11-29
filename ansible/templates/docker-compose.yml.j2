@@ -1,0 +1,30 @@
+# Managed by Ansible - DevBrain Multi-Container Production Stack
+services:
+  app:
+    image: {{ docker_image }}
+    container_name: {{ app_name }}
+    restart: unless-stopped
+    ports:
+      - "{{ host_port }}:{{ app_port }}"
+    env_file:
+      - .env
+    volumes:
+      - devbrain_data:/app/server/data
+      - devbrain_uploads:/app/server/uploads
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:{{ app_port }}/api/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  devbrain_data:
+    name: devbrain_data
+  devbrain_uploads:
+    name: devbrain_uploads

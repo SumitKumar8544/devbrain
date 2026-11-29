@@ -1,0 +1,72 @@
+---
+- name: "Phase 5.1: System Initialization, Security Hardening, and Prerequisites"
+  hosts: all
+  become: true
+  gather_facts: true
+
+  tasks:
+    - name: Update apt repository cache
+      ansible.builtin.apt:
+        update_cache: true
+        cache_valid_time: 3600
+
+    - name: Upgrade all system packages to latest versions
+      ansible.builtin.apt:
+        upgrade: dist
+        autoremove: true
+        autoclean: true
+
+    - name: Install essential baseline system packages
+      ansible.builtin.apt:
+        name: "{{ system_packages }}"
+        state: present
+
+    - name: Ensure deploy user exists and belongs to sudo group
+      ansible.builtin.user:
+        name: "{{ deploy_user }}"
+        groups: sudo
+        append: true
+        shell: /bin/bash
+        state: present
+
+    - name: Configure UFW Firewall rules - Allow SSH
+      community.general.ufw:
+        rule: allow
+        port: '22'
+        proto: tcp
+        comment: 'Ansible Managed: SSH Access'
+
+    - name: Configure UFW Firewall rules - Allow HTTP / HTTPS
+      community.general.ufw:
+        rule: allow
+        port: "{{ item }}"
+        proto: tcp
+        comment: 'Ansible Managed: Web Traffic'
+      loop:
+        - '80'
+        - '443'
+
+    - name: Configure UFW Firewall rules - Allow DevBrain Application Port
+      community.general.ufw:
+        rule: allow
+        port: "{{ host_port | string }}"
+        proto: tcp
+        comment: 'Ansible Managed: DevBrain Port'
+
+    - name: Configure UFW Firewall rules - Allow Kubernetes NodePort
+      community.general.ufw:
+        rule: allow
+        port: '30080'
+        proto: tcp
+        comment: 'Ansible Managed: K8s NodePort'
+
+    - name: Enable UFW service
+      community.general.ufw:
+        state: enabled
+        policy: deny
+        direction: incoming
+      when: ansible_connection != 'local'
+
+    - name: Ensure timezone is set to UTC
+      community.general.timezone:
+        name: UTC

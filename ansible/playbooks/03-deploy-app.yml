@@ -1,0 +1,77 @@
+---
+- name: "Phase 5.3: Automated DevBrain Cloud Application Deployment"
+  hosts: webservers
+  become: true
+  gather_facts: false
+
+  tasks:
+    - name: Create deployment directories
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: directory
+        owner: "{{ deploy_user }}"
+        group: "{{ deploy_user }}"
+        mode: '0755'
+      loop:
+        - "{{ deploy_dir }}"
+        - "{{ app_data_dir }}"
+        - "{{ app_uploads_dir }}"
+
+    - name: Template production environment file (.env)
+      ansible.builtin.template:
+        src: ../templates/env.j2
+        dest: "{{ deploy_dir }}/.env"
+        owner: "{{ deploy_user }}"
+        group: "{{ deploy_user }}"
+        mode: '0600'
+      notify: Restart DevBrain Service
+
+    - name: Template Docker Compose definition
+      ansible.builtin.template:
+        src: ../templates/docker-compose.yml.j2
+        dest: "{{ deploy_dir }}/docker-compose.yml"
+        owner: "{{ deploy_user }}"
+        group: "{{ deploy_user }}"
+        mode: '0644'
+      notify: Restart DevBrain Service
+
+    - name: Pull latest DevBrain Docker image
+      ansible.builtin.command:
+        cmd: docker compose pull
+        chdir: "{{ deploy_dir }}"
+      register: pull_result
+      changed_when: "'Downloaded newer image' in pull_result.stdout"
+
+    - name: Start or update DevBrain Docker Compose application
+      ansible.builtin.command:
+        cmd: docker compose up -d --remove-orphans
+        chdir: "{{ deploy_dir }}"
+      register: compose_up_result
+      changed_when: "'Started' in compose_up_result.stdout or 'Recreated' in compose_up_result.stdout"
+
+    - name: Wait for application health check endpoint to respond
+      ansible.builtin.uri:
+        url: "http://localhost:{{ host_port }}/api/health"
+        method: GET
+        status_code: 200
+      register: health_check
+      until: health_check.status == 200
+      retries: 12
+      delay: 5
+
+    - name: Report deployment outcome
+      ansible.builtin.debug:
+        msg:
+          - "=========================================================="
+          - "🎉 DevBrain Application Deployed Successfully via Ansible!"
+          - "App URL: http://{{ inventory_hostname }}:{{ host_port }}"
+          - "Health Status: {{ health_check.json.status | default('ok') }}"
+          - "Service: {{ health_check.json.service | default('DevBrain Vault') }}"
+          - "Database: {{ health_check.json.database | default('Configured') }}"
+          - "=========================================================="
+
+  handlers:
+    - name: Restart DevBrain Service
+      ansible.builtin.command:
+        cmd: docker compose restart
+        chdir: "{{ deploy_dir }}"

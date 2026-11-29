@@ -1,0 +1,15 @@
+---
+# DevBrain Master Configuration Management Orchestrator
+# Executes the full end-to-end server provisioning and application lifecycle
+
+- name: "[1/4] System Hardening & Baseline Provisioning"
+  import_playbook: playbooks/01-system-setup.yml
+
+- name: "[2/4] Docker Engine & Containerd Installation"
+  import_playbook: playbooks/02-docker-install.yml
+
+- name: "[3/4] DevBrain Cloud Container Stack Deployment"
+  import_playbook: playbooks/03-deploy-app.yml
+
+- name: "[4/4] Kubernetes Cluster Orchestration Deployment"
+  import_playbook: playbooks/04-k8s-cluster-deploy.yml
