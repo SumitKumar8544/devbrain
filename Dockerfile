@@ -1,5 +1,5 @@
-# Multi-stage Dockerfile for DevBrain
-FROM node:18-alpine AS client-builder
+# Multi-stage Dockerfile for DevBrain (Node 22 LTS for Vite & Tailwind v4)
+FROM node:22-alpine AS client-builder
 WORKDIR /app/client
 COPY client/package*.json ./
 RUN npm install
@@ -7,7 +7,7 @@ COPY client/ ./
 RUN npm run build
 
 # Production Server Stage
-FROM node:18-alpine
+FROM node:22-alpine
 WORKDIR /app
 
 COPY package*.json ./
