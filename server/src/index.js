@@ -861,7 +861,7 @@ app.get('/api/subjects', requireAuth, (req, res) => {
   }
 });
 
-app.post('/api/subjects', requireAuth, (req, res) => {
+app.post('/api/subjects', requireAuth, async (req, res) => {
   try {
     const userId = req.user.id;
     const { name, code, category, icon, color, description } = req.body;
@@ -876,7 +876,9 @@ app.post('/api/subjects', requireAuth, (req, res) => {
 
     const newSub = db.prepare('SELECT * FROM subjects WHERE id = ?').get(id);
     if (isMongoConnected() && newSub) {
-      MongoSubject.updateOne({ _id: newSub.id }, { $set: { ...newSub, _id: newSub.id } }, { upsert: true }).catch(() => {});
+      try {
+        await MongoSubject.updateOne({ _id: newSub.id }, { $set: { ...newSub, _id: newSub.id } }, { upsert: true });
+      } catch (e) { console.warn('⚠️ [MongoDB] Subject save notice:', e.message); }
     }
     res.status(201).json(newSub);
   } catch (err) {
@@ -884,7 +886,7 @@ app.post('/api/subjects', requireAuth, (req, res) => {
   }
 });
 
-app.put('/api/subjects/:id', requireAuth, (req, res) => {
+app.put('/api/subjects/:id', requireAuth, async (req, res) => {
   try {
     const { id } = req.params;
     const { name, code, category, icon, color, description } = req.body;
@@ -896,7 +898,9 @@ app.put('/api/subjects/:id', requireAuth, (req, res) => {
 
     const updated = db.prepare('SELECT * FROM subjects WHERE id = ?').get(id);
     if (isMongoConnected() && updated) {
-      MongoSubject.updateOne({ _id: updated.id }, { $set: { ...updated, _id: updated.id } }, { upsert: true }).catch(() => {});
+      try {
+        await MongoSubject.updateOne({ _id: updated.id }, { $set: { ...updated, _id: updated.id } }, { upsert: true });
+      } catch (e) { console.warn('⚠️ [MongoDB] Subject update notice:', e.message); }
     }
     res.json(updated);
   } catch (err) {
@@ -904,15 +908,17 @@ app.put('/api/subjects/:id', requireAuth, (req, res) => {
   }
 });
 
-app.delete('/api/subjects/:id', requireAuth, (req, res) => {
+app.delete('/api/subjects/:id', requireAuth, async (req, res) => {
   try {
     const { id } = req.params;
     // Set notes that had this subject_id to NULL so notes are never lost
     db.prepare('UPDATE notes SET subject_id = NULL WHERE subject_id = ? AND user_id = ?').run(id, req.user.id);
     db.prepare('DELETE FROM subjects WHERE id = ? AND user_id = ?').run(id, req.user.id);
     if (isMongoConnected()) {
-      MongoNote.updateMany({ subject_id: id, user_id: req.user.id }, { $set: { subject_id: null } }).catch(() => {});
-      MongoSubject.deleteOne({ _id: id, user_id: req.user.id }).catch(() => {});
+      try {
+        await MongoNote.updateMany({ subject_id: id, user_id: req.user.id }, { $set: { subject_id: null } });
+        await MongoSubject.deleteOne({ _id: id, user_id: req.user.id });
+      } catch (e) { console.warn('⚠️ [MongoDB] Subject delete notice:', e.message); }
     }
     res.json({ success: true, message: 'Notebook category deleted' });
   } catch (err) {
@@ -1005,7 +1011,7 @@ app.get('/api/notes/:id', requireAuth, (req, res) => {
   }
 });
 
-app.post('/api/notes', requireAuth, requireActiveSubscription, (req, res) => {
+app.post('/api/notes', requireAuth, requireActiveSubscription, async (req, res) => {
   try {
     const userId = req.user.id;
     const {
@@ -1056,7 +1062,9 @@ app.post('/api/notes', requireAuth, requireActiveSubscription, (req, res) => {
 
     const createdNote = db.prepare('SELECT * FROM notes WHERE id = ?').get(id);
     if (isMongoConnected() && createdNote) {
-      MongoNote.updateOne({ _id: createdNote.id }, { $set: { ...createdNote, _id: createdNote.id } }, { upsert: true }).catch(() => {});
+      try {
+        await MongoNote.updateOne({ _id: createdNote.id }, { $set: { ...createdNote, _id: createdNote.id } }, { upsert: true });
+      } catch (e) { console.warn('⚠️ [MongoDB] Note create notice:', e.message); }
     }
     res.status(201).json({
       ...createdNote,
@@ -1071,7 +1079,7 @@ app.post('/api/notes', requireAuth, requireActiveSubscription, (req, res) => {
   }
 });
 
-app.put('/api/notes/:id', requireAuth, (req, res) => {
+app.put('/api/notes/:id', requireAuth, async (req, res) => {
   try {
     const { id } = req.params;
     const {
@@ -1129,7 +1137,9 @@ app.put('/api/notes/:id', requireAuth, (req, res) => {
 
     const updatedNote = db.prepare('SELECT * FROM notes WHERE id = ?').get(id);
     if (isMongoConnected() && updatedNote) {
-      MongoNote.updateOne({ _id: updatedNote.id }, { $set: { ...updatedNote, _id: updatedNote.id } }, { upsert: true }).catch(() => {});
+      try {
+        await MongoNote.updateOne({ _id: updatedNote.id }, { $set: { ...updatedNote, _id: updatedNote.id } }, { upsert: true });
+      } catch (e) { console.warn('⚠️ [MongoDB] Note update notice:', e.message); }
     }
     res.json({
       ...updatedNote,
@@ -1144,12 +1154,14 @@ app.put('/api/notes/:id', requireAuth, (req, res) => {
   }
 });
 
-app.delete('/api/notes/:id', requireAuth, (req, res) => {
+app.delete('/api/notes/:id', requireAuth, async (req, res) => {
   try {
     const { id } = req.params;
     db.prepare('DELETE FROM notes WHERE id = ? AND user_id = ?').run(id, req.user.id);
     if (isMongoConnected()) {
-      MongoNote.deleteOne({ _id: id, user_id: req.user.id }).catch(() => {});
+      try {
+        await MongoNote.deleteOne({ _id: id, user_id: req.user.id });
+      } catch (e) { console.warn('⚠️ [MongoDB] Note delete notice:', e.message); }
     }
     res.json({ success: true, message: 'Note deleted' });
   } catch (err) {
@@ -1303,7 +1315,7 @@ app.get('/api/settings', requireAuth, (req, res) => {
   }
 });
 
-app.post('/api/settings', requireAuth, (req, res) => {
+app.post('/api/settings', requireAuth, async (req, res) => {
   try {
     const { key, value } = req.body;
     if (!key) return res.status(400).json({ error: 'Key required' });
@@ -1314,11 +1326,13 @@ app.post('/api/settings', requireAuth, (req, res) => {
       ON CONFLICT(user_id, key) DO UPDATE SET value = excluded.value
     `).run(req.user.id, key, value);
     if (isMongoConnected()) {
-      MongoSetting.updateOne(
-        { _id: `${req.user.id}:${key}` },
-        { $set: { _id: `${req.user.id}:${key}`, user_id: req.user.id, key, value: String(value ?? '') } },
-        { upsert: true }
-      ).catch(() => {});
+      try {
+        await MongoSetting.updateOne(
+          { _id: `${req.user.id}:${key}` },
+          { $set: { _id: `${req.user.id}:${key}`, user_id: req.user.id, key, value: String(value ?? '') } },
+          { upsert: true }
+        );
+      } catch (e) { console.warn('⚠️ [MongoDB] Setting save notice:', e.message); }
     }
 
     res.json({ success: true });
