@@ -176,7 +176,8 @@ const BLOCKED_EXTENSIONS = new Set([
 
 const ALLOWED_EXTENSIONS = new Set([
   '.jpg', '.jpeg', '.png', '.webp', '.gif', '.svg', '.bmp',
-  '.pdf', '.doc', '.docx', '.txt', '.md', '.json', '.csv', '.zip'
+  '.pdf', '.doc', '.docx', '.ppt', '.pptx', '.xls', '.xlsx',
+  '.txt', '.md', '.json', '.csv', '.zip'
 ]);
 
 const storage = multer.diskStorage({

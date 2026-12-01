@@ -303,10 +303,11 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
 
           <button
             onClick={handleSave}
-            className="flex items-center gap-1.5 px-4 py-1.5 rounded-xl bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-400 hover:to-blue-500 text-white text-xs font-bold shadow-md shadow-sky-500/20 hover:scale-[1.02] active:scale-[0.98] transition-all"
+            disabled={uploading}
+            className="flex items-center gap-1.5 px-4 py-1.5 rounded-xl bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-400 hover:to-blue-500 disabled:opacity-60 disabled:cursor-not-allowed text-white text-xs font-bold shadow-md shadow-sky-500/20 hover:scale-[1.02] active:scale-[0.98] transition-all"
           >
             <Save className="w-4 h-4" />
-            <span>Save Note</span>
+            <span>{uploading ? 'Uploading...' : 'Save Note'}</span>
           </button>
         </div>
       </div>
