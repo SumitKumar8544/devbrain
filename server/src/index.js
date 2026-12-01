@@ -244,6 +244,10 @@ async function requireAuth(req, res, next) {
   }
 
   let user = null;
+  // Ensure MongoDB connection is active if configured
+  if (!isMongoConnected() && (process.env.MONGODB_URI || process.env.MONGO_URI)) {
+    await initMongo(db);
+  }
   // 1. Primary Authorization Authority: MongoDB Atlas
   if (isMongoConnected()) {
     try {
@@ -414,6 +418,11 @@ app.post('/api/auth/register', async (req, res) => {
       return res.status(400).json({ error: 'Password must be at least 6 characters long.' });
     }
     
+    // Ensure MongoDB connection is active if configured (self-healing on cold starts)
+    if (!isMongoConnected() && (process.env.MONGODB_URI || process.env.MONGO_URI)) {
+      await initMongo(db);
+    }
+
     // Check if account already exists in MongoDB Atlas (Primary Authority)
     let existing = null;
     if (isMongoConnected()) {
@@ -524,6 +533,11 @@ app.post('/api/auth/login', async (req, res) => {
     const passwordHash = hashPassword(password);
 
     let user = null;
+
+    // Ensure MongoDB connection is active if configured (self-healing on cold starts)
+    if (!isMongoConnected() && (process.env.MONGODB_URI || process.env.MONGO_URI)) {
+      await initMongo(db);
+    }
 
     // 1. Primary Authority: Authenticate against MongoDB Atlas
     if (isMongoConnected()) {

@@ -4,11 +4,13 @@ import dns from 'node:dns';
 
 dotenv.config();
 
-// Resolve MongoDB Atlas SRV records reliably even if local ISP/Windows DNS refuses SRV queries
-try {
-  dns.setServers(['8.8.8.8', '1.1.1.1', '8.8.4.4']);
-} catch {
-  // Ignore in environments where setting DNS servers is restricted
+// On Windows, local ISPs sometimes refuse SRV queries; on Linux/cloud (Render) use native DNS
+if (process.platform === 'win32') {
+  try {
+    dns.setServers(['8.8.8.8', '1.1.1.1', '8.8.4.4']);
+  } catch {
+    // Ignore in environments where setting DNS servers is restricted
+  }
 }
 
 let isConnected = false;
@@ -126,8 +128,8 @@ export async function initMongo(sqliteDb = null) {
     try {
       console.log('[Database] Connecting to MongoDB Atlas for Authentication & Authorization...');
       await mongoose.connect(cleanUri, {
-        serverSelectionTimeoutMS: 8000,
-        connectTimeoutMS: 12000,
+        serverSelectionTimeoutMS: 15000,
+        connectTimeoutMS: 15000,
       });
       isConnected = true;
       console.log('✅ [Database] Successfully connected to MongoDB Atlas! Users & Auth stored in MongoDB.');
