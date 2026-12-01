@@ -61,7 +61,6 @@ Try one of the quick actions below, or ask your own question!`,
 
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
-  const [selectedProvider, setSelectedProvider] = useState<'gemini' | 'openai'>('gemini');
   const [copiedIndex, setCopiedIndex] = useState<number | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
@@ -121,8 +120,8 @@ Try one of the quick actions below, or ask your own question!`,
         noteId: activeNote?.id,
         history,
         action: action || 'chat',
-        provider: selectedProvider,
-        model: selectedProvider === 'openai' ? 'gpt-4o' : 'gemini-2.5-flash',
+        provider: 'gemini',
+        model: 'gemini-2.5-flash',
       });
 
       const assistantMsg: ChatMessage = {
@@ -182,18 +181,12 @@ Try one of the quick actions below, or ask your own question!`,
           <div>
             <div className="flex items-center gap-2">
               <h3 className="text-sm font-extrabold text-white">AI Study Copilot</h3>
-              <span className={`text-[10px] px-1.5 py-0.2 rounded font-semibold border ${
-                selectedProvider === 'openai'
-                  ? 'bg-emerald-950 text-emerald-300 border-emerald-800'
-                  : 'bg-purple-950 text-purple-300 border-purple-800'
-              }`}>
-                {selectedProvider === 'openai' ? 'OPENAI GPT-4o' : 'GEMINI 2.5'}
+              <span className="text-[10px] px-1.5 py-0.2 rounded font-semibold border bg-purple-950 text-purple-300 border-purple-800">
+                SMART AI
               </span>
             </div>
             <p className="text-[10px] text-slate-400">
-              {selectedProvider === 'openai'
-                ? 'OpenAI GPT-4o with Gemini auto-fallback'
-                : 'Powered by Google Gemini 2.5 Flash'}
+              Your intelligent study assistant
             </p>
           </div>
         </div>
@@ -211,44 +204,6 @@ Try one of the quick actions below, or ask your own question!`,
             className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
           >
             <X className="w-4 h-4" />
-          </button>
-        </div>
-      </div>
-
-      {/* Model Switcher Pill Bar */}
-      <div className="px-4 py-2 bg-slate-950/90 border-b border-slate-800/80 flex items-center justify-between text-xs">
-        <span className="text-slate-400 font-semibold text-[11px] flex items-center gap-1.5">
-          <Bot className="w-3.5 h-3.5 text-cyan-400" />
-          <span>AI Engine:</span>
-        </span>
-
-        <div className="flex items-center bg-slate-900 p-0.5 rounded-lg border border-slate-800">
-          <button
-            type="button"
-            onClick={() => setSelectedProvider('gemini')}
-            className={`flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-bold transition-all ${
-              selectedProvider === 'gemini'
-                ? 'bg-purple-600/30 text-purple-200 border border-purple-500/50 shadow-sm'
-                : 'text-slate-400 hover:text-slate-200'
-            }`}
-            title="Google Gemini 2.5 Flash: Fast, multimodal, great for photos & documents"
-          >
-            <Sparkles className="w-3 h-3 text-purple-400" />
-            <span>Gemini 2.5</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setSelectedProvider('openai')}
-            className={`flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-bold transition-all ${
-              selectedProvider === 'openai'
-                ? 'bg-emerald-600/30 text-emerald-200 border border-emerald-500/50 shadow-sm'
-                : 'text-slate-400 hover:text-slate-200'
-            }`}
-            title="OpenAI GPT-4o: Deep reasoning & code generation (with auto-fallback to Gemini)"
-          >
-            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
-            <span>OpenAI GPT-4o</span>
           </button>
         </div>
       </div>
@@ -330,7 +285,7 @@ Try one of the quick actions below, or ask your own question!`,
                 {/* Message Header (Provider & Timestamp) */}
                 <div className="flex items-center justify-between gap-2 mb-1.5 text-[10px] text-slate-400">
                   <span className="font-semibold text-purple-300">
-                    {isUser ? 'You' : msg.provider || 'DevBrain Assistant'}
+                    {isUser ? 'You' : 'DevBrain AI'}
                   </span>
                   <span>{msg.timestamp}</span>
                 </div>

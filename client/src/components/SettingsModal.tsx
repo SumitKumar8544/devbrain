@@ -520,36 +520,20 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 </p>
               </div>
 
-              {/* AI Engine Status */}
-              <div className="p-4 rounded-2xl bg-gradient-to-br from-purple-50/60 to-slate-50 dark:from-purple-950/30 dark:to-slate-950 border border-purple-200/80 dark:border-purple-900/40 space-y-3">
+              {/* AI Study Copilot Status */}
+              <div className="p-4 rounded-2xl bg-gradient-to-br from-purple-50/60 to-slate-50 dark:from-purple-950/30 dark:to-slate-950 border border-purple-200/80 dark:border-purple-900/40 space-y-2">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
                     <Sparkles className="w-4 h-4 text-purple-600 dark:text-purple-400" />
-                    <span className="text-xs font-bold text-slate-900 dark:text-white">Dual AI Study Intelligence Engines</span>
+                    <span className="text-xs font-bold text-slate-900 dark:text-white">AI Study Copilot</span>
                   </div>
                   <span className="flex items-center gap-1.5 text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/80 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/60">
                     <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                    <span>Multi-Model Active</span>
+                    <span>Active</span>
                   </span>
                 </div>
-                <div className="space-y-1.5 text-xs">
-                  <div className="flex items-center justify-between p-2 rounded-lg bg-white dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800">
-                    <div className="flex items-center gap-2">
-                      <span className="w-2 h-2 rounded-full bg-purple-500" />
-                      <span className="font-semibold text-slate-900 dark:text-white">Google Gemini 2.5 Flash</span>
-                    </div>
-                    <span className="text-[10px] text-purple-600 dark:text-purple-300 font-medium">Multimodal, Fast & Online</span>
-                  </div>
-                  <div className="flex items-center justify-between p-2 rounded-lg bg-white dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800">
-                    <div className="flex items-center gap-2">
-                      <span className="w-2 h-2 rounded-full bg-emerald-500" />
-                      <span className="font-semibold text-slate-900 dark:text-white">OpenAI GPT-4o</span>
-                    </div>
-                    <span className="text-[10px] text-emerald-600 dark:text-emerald-300 font-medium">Deep Reasoning & Fallback</span>
-                  </div>
-                </div>
-                <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
-                  Switch between models inside the AI Copilot anytime. If OpenAI credits or quotas are limited, DevBrain automatically falls back to Gemini 2.5 Flash without interrupting your session.
+                <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+                  Ready to explain your study notes, whiteboard photos, and PDFs, or generate revision cheat sheets and quizzes.
                 </p>
               </div>
 
