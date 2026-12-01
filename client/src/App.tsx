@@ -290,12 +290,14 @@ export function App() {
     if (!currentUser && !api.getUserId()) return;
     try {
       setLoading(true);
-      const [subs, st] = await Promise.all([
+      const [subs, st, rems] = await Promise.all([
         api.getSubjects(),
         api.getStats().catch(() => null),
+        api.getReminders().catch(() => []),
       ]);
       setSubjects(subs || []);
       setStats(st);
+      setReminders(rems || []);
 
       const fetchedNotes = await api.getNotes({
         subject_id: activeSubjectId || undefined,
@@ -385,15 +387,15 @@ export function App() {
       }
       if (savedNote && reminderAt) {
         try {
-          await api.createReminder({
+          const createdRem = await api.createReminder({
             title: `Revise: ${savedNote.title}`,
             remind_at: reminderAt,
             note_id: savedNote.id,
           });
-          await refreshReminders();
+          setReminders((prev) => [...prev.filter((r) => r.id !== createdRem.id), createdRem]);
           info(`🔔 Reminder set for ${new Date(reminderAt).toLocaleString()}`, 'Reminder Scheduled');
         } catch (remErr: any) {
-          console.warn('Reminder creation warning:', remErr?.message);
+          toastError(`Note saved, but reminder failed: ${remErr?.message || 'Unknown error'}`);
         }
       }
       loadData();
