@@ -24,13 +24,15 @@ import {
   Files,
   Mic,
   MicOff,
-  PenTool
+  PenTool,
+  Bell,
+  Calendar
 } from 'lucide-react';
 
 interface NoteEditorProps {
   initialNote?: Note | null;
   subjects: Subject[];
-  onSave: (noteData: Partial<Note>) => void;
+  onSave: (noteData: Partial<Note>, reminderAt?: string | null) => void;
   onCancel: () => void;
 }
 
@@ -49,6 +51,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
   const [content, setContent] = useState(initialNote?.content || '');
   const [tags, setTags] = useState<string[]>(initialNote?.tags || []);
   const [tagInput, setTagInput] = useState('');
+  const [reminderAt, setReminderAt] = useState<string>('');
 
   const [attachments, setAttachments] = useState<Attachment[]>(initialNote?.attachments || []);
   const [codeSnippets, setCodeSnippets] = useState<CodeSnippet[]>(initialNote?.code_snippets || []);
@@ -273,7 +276,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
       code_snippets: codeSnippets,
       resource_links: normalizedLinks,
       flashcards,
-    });
+    }, reminderAt ? new Date(reminderAt).toISOString() : null);
   };
 
   const imageAttachments = attachments.filter((a) => a.type === 'image');
@@ -440,6 +443,68 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
               </span>
             ))}
           </div>
+        </div>
+
+        {/* Study / Revision Reminder (Optional) */}
+        <div className="pt-2 border-t border-slate-100 dark:border-slate-800/80">
+          <div className="flex items-center justify-between flex-wrap gap-2 mb-1.5">
+            <label className="flex items-center gap-1.5 text-xs font-semibold text-slate-700 dark:text-slate-300">
+              <Bell className="w-3.5 h-3.5 text-amber-500" />
+              <span>Set Study Reminder (Optional)</span>
+            </label>
+            <div className="flex items-center gap-1.5 flex-wrap">
+              {[
+                { label: '+15m', mins: 15 },
+                { label: '+1 hr', mins: 60 },
+                { label: 'Tomorrow 9 AM', mins: 0, tomorrow: true },
+              ].map((preset) => (
+                <button
+                  key={preset.label}
+                  type="button"
+                  onClick={() => {
+                    const d = new Date();
+                    if (preset.tomorrow) {
+                      d.setDate(d.getDate() + 1);
+                      d.setHours(9, 0, 0, 0);
+                    } else {
+                      d.setMinutes(d.getMinutes() + preset.mins);
+                    }
+                    const pad = (n: number) => String(n).padStart(2, '0');
+                    setReminderAt(
+                      `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`
+                    );
+                  }}
+                  className="px-2 py-0.5 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-amber-500/15 border border-slate-200 dark:border-slate-700 text-[10px] font-semibold text-slate-600 dark:text-slate-300 hover:text-amber-600 dark:hover:text-amber-300 transition-colors"
+                >
+                  {preset.label}
+                </button>
+              ))}
+              {reminderAt && (
+                <button
+                  type="button"
+                  onClick={() => setReminderAt('')}
+                  className="px-2 py-0.5 rounded-lg bg-rose-50 dark:bg-rose-950/40 text-[10px] font-semibold text-rose-500 hover:bg-rose-100"
+                >
+                  Clear
+                </button>
+              )}
+            </div>
+          </div>
+
+          <div className="relative">
+            <Calendar className="w-3.5 h-3.5 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="datetime-local"
+              value={reminderAt}
+              onChange={(e) => setReminderAt(e.target.value)}
+              className="w-full pl-9 pr-3.5 py-2 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-100 text-xs font-medium focus:outline-none focus:ring-2 focus:ring-amber-500/20 focus:border-amber-500 transition-all"
+            />
+          </div>
+          {reminderAt && (
+            <p className="text-[11px] text-amber-600 dark:text-amber-400 mt-1 font-medium">
+              🔔 You will get a popup alert on {new Date(reminderAt).toLocaleString()}
+            </p>
+          )}
         </div>
       </div>
 

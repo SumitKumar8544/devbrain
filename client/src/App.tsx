@@ -39,7 +39,9 @@ import {
   AlertTriangle,
   X,
   LogOut,
-  BarChart3
+  BarChart3,
+  BellRing,
+  CheckCircle2
 } from 'lucide-react';
 
 export function App() {
@@ -103,6 +105,7 @@ export function App() {
   const [reminders, setReminders] = useState<Reminder[]>([]);
   const [isReminderModalOpen, setIsReminderModalOpen] = useState(false);
   const [reminderNoteContext, setReminderNoteContext] = useState<Note | null>(null);
+  const [dueReminderPopup, setDueReminderPopup] = useState<Reminder | null>(null);
 
   // Global Keyboard Shortcuts (Ctrl+K, Ctrl+N, Ctrl+J)
   useEffect(() => {
@@ -215,33 +218,52 @@ export function App() {
     } catch {}
   };
 
-  // Live background study reminder watcher (checks every 15s)
+  // Live background study reminder watcher (checks every 15s & pops up in front)
   useEffect(() => {
     if (!currentUser || reminders.length === 0) return;
 
+    const playReminderChime = () => {
+      try {
+        const audioCtx = new (window.AudioContext || (window as any).webkitAudioContext)();
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(659.25, audioCtx.currentTime);
+        osc.frequency.exponentialRampToValueAtTime(880, audioCtx.currentTime + 0.25);
+        gain.gain.setValueAtTime(0.15, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.7);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime + 0.7);
+      } catch {}
+    };
+
     const checkDueReminders = () => {
       const now = Date.now();
-      reminders.forEach((rem) => {
-        if (!rem.is_completed && !rem.notified && new Date(rem.remind_at).getTime() <= now) {
-          info(`⏰ Study Reminder: ${rem.title}${rem.message ? ` — ${rem.message}` : ''}`, 'Reminder Due');
-          if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
-            try {
-              new Notification('DevBrain Study Reminder', {
-                body: `${rem.title}${rem.message ? `\n${rem.message}` : ''}`,
-                icon: '/favicon.svg',
-              });
-            } catch {}
-          }
-          setReminders((prev) => prev.map((r) => (r.id === rem.id ? { ...r, notified: 1 } : r)));
-          api.updateReminder(rem.id, { notified: 1 }).catch(() => {});
+      const due = reminders.find(
+        (rem) => !rem.is_completed && !rem.notified && new Date(rem.remind_at).getTime() <= now
+      );
+      if (due) {
+        setDueReminderPopup(due);
+        playReminderChime();
+        if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+          try {
+            new Notification('DevBrain Study Reminder', {
+              body: `${due.title}${due.message ? `\n${due.message}` : ''}`,
+              icon: '/favicon.svg',
+            });
+          } catch {}
         }
-      });
+        setReminders((prev) => prev.map((r) => (r.id === due.id ? { ...r, notified: 1 } : r)));
+        api.updateReminder(due.id, { notified: 1 }).catch(() => {});
+      }
     };
 
     checkDueReminders();
     const interval = setInterval(checkDueReminders, 15000);
     return () => clearInterval(interval);
-  }, [currentUser, reminders, info]);
+  }, [currentUser, reminders]);
 
   const loadData = async () => {
     if (!currentUser && !api.getUserId()) return;
@@ -326,18 +348,32 @@ export function App() {
     setIsEditing(true);
   };
 
-  const handleSaveNote = async (data: Partial<Note>) => {
+  const handleSaveNote = async (data: Partial<Note>, reminderAt?: string | null) => {
     try {
+      let savedNote: Note | null = null;
       if (isCreating) {
-        const created = await api.createNote(data);
-        setActiveNote(created);
+        savedNote = await api.createNote(data);
+        setActiveNote(savedNote);
         setIsCreating(false);
         success('New study note created & saved!');
       } else if (activeNote) {
-        const updated = await api.updateNote(activeNote.id, data);
-        setActiveNote(updated);
+        savedNote = await api.updateNote(activeNote.id, data);
+        setActiveNote(savedNote);
         setIsEditing(false);
         success('Study note updated!');
+      }
+      if (savedNote && reminderAt) {
+        try {
+          await api.createReminder({
+            title: `Revise: ${savedNote.title}`,
+            remind_at: reminderAt,
+            note_id: savedNote.id,
+          });
+          await refreshReminders();
+          info(`🔔 Reminder set for ${new Date(reminderAt).toLocaleString()}`, 'Reminder Scheduled');
+        } catch (remErr: any) {
+          console.warn('Reminder creation warning:', remErr?.message);
+        }
       }
       loadData();
     } catch (err: any) {
@@ -527,11 +563,6 @@ export function App() {
         }}
         onToggleMobileMenu={() => setIsMobileMenuOpen((prev) => !prev)}
         isMobileMenuOpen={isMobileMenuOpen}
-        onOpenReminders={() => {
-          setReminderNoteContext(null);
-          setIsReminderModalOpen(true);
-        }}
-        pendingRemindersCount={reminders.filter((r) => !r.is_completed).length}
       />
 
       {/* Mobile Navigation Drawer */}
@@ -1073,6 +1104,96 @@ export function App() {
           setIsSubscriptionModalOpen(true);
         }}
       />
+
+      {/* Front-and-Center Due Study Reminder Popup */}
+      {dueReminderPopup && (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-md animate-in fade-in">
+          <div className="w-full max-w-md bg-white dark:bg-slate-900 border-2 border-amber-400/70 rounded-3xl shadow-2xl shadow-amber-500/20 p-6 space-y-4 animate-in zoom-in-95">
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <div className="w-11 h-11 rounded-2xl bg-gradient-to-tr from-amber-500 to-orange-600 text-white flex items-center justify-center shadow-lg shadow-amber-500/30 animate-bounce">
+                  <BellRing className="w-5 h-5" />
+                </div>
+                <div>
+                  <span className="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-300 border border-amber-500/30">
+                    Study Reminder
+                  </span>
+                  <h3 className="text-base font-extrabold text-slate-900 dark:text-white mt-1">
+                    {dueReminderPopup.title}
+                  </h3>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDueReminderPopup(null)}
+                className="p-1.5 rounded-xl text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {dueReminderPopup.message && (
+              <p className="text-xs text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-slate-950/60 p-3 rounded-xl border border-slate-200 dark:border-slate-800">
+                {dueReminderPopup.message}
+              </p>
+            )}
+
+            <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
+              <Clock className="w-3.5 h-3.5 text-amber-500" />
+              <span>Scheduled for {new Date(dueReminderPopup.remind_at).toLocaleString()}</span>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+              <button
+                type="button"
+                onClick={async () => {
+                  const target = dueReminderPopup;
+                  setDueReminderPopup(null);
+                  const snoozedAt = new Date(Date.now() + 15 * 60 * 1000).toISOString();
+                  await api.updateReminder(target.id, { remind_at: snoozedAt, notified: 0 }).catch(() => {});
+                  await refreshReminders();
+                  info('Snoozed for 15 minutes.');
+                }}
+                className="px-3.5 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold transition-colors"
+              >
+                Snooze 15m
+              </button>
+
+              <button
+                type="button"
+                onClick={async () => {
+                  const target = dueReminderPopup;
+                  setDueReminderPopup(null);
+                  await api.updateReminder(target.id, { is_completed: 1 }).catch(() => {});
+                  await refreshReminders();
+                  success('Reminder marked as done!');
+                }}
+                className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/35 text-emerald-600 dark:text-emerald-300 text-xs font-bold transition-colors"
+              >
+                <CheckCircle2 className="w-3.5 h-3.5" />
+                <span>Mark Done</span>
+              </button>
+
+              {dueReminderPopup.note_id && (
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const target = dueReminderPopup;
+                    setDueReminderPopup(null);
+                    await api.updateReminder(target.id, { is_completed: 1 }).catch(() => {});
+                    await refreshReminders();
+                    const found = notes.find((n) => n.id === target.note_id);
+                    if (found) handleSelectNote(found);
+                  }}
+                  className="px-4 py-2 rounded-xl bg-gradient-to-r from-amber-500 to-orange-600 hover:from-amber-400 hover:to-orange-500 text-white text-xs font-bold shadow-md shadow-amber-500/25 transition-all"
+                >
+                  Open Note
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Study Reminders Modal */}
       <ReminderModal
