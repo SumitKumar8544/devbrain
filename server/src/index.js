@@ -13,7 +13,15 @@ import Razorpay from 'razorpay';
 import { db, initDB, uploadsDir } from './db.js';
 import { askAI, askGemini } from './ai.js';
 import { uploadToSupabase } from './supabase.js';
-import { initMongo, isMongoConnected, MongoUser } from './mongo.js';
+import {
+  initMongo,
+  isMongoConnected,
+  MongoUser,
+  MongoSubject,
+  MongoNote,
+  MongoSetting,
+  MongoFile,
+} from './mongo.js';
 import client from 'prom-client';
 
 // ==========================================
@@ -358,16 +366,41 @@ app.post('/api/upload', requireAuth, requireActiveSubscription, upload.array('fi
         let fileUrl = `/uploads/${file.filename}`;
         let isCloud = false;
 
-        // Upload buffer to Supabase Storage
+        const fileBuffer = fs.readFileSync(file.path);
+
+        // 1. Primary Cloud Storage: Upload buffer to Supabase Storage
         try {
-          const fileBuffer = fs.readFileSync(file.path);
           const cloudUpload = await uploadToSupabase(fileBuffer, file.originalname, mime);
           if (cloudUpload && cloudUpload.url) {
             fileUrl = cloudUpload.url;
             isCloud = true;
           }
         } catch (uploadErr) {
-          console.warn('[Upload] Supabase cloud upload fallback to local disk:', uploadErr.message);
+          console.warn('[Upload] Supabase cloud upload notice:', uploadErr.message);
+        }
+
+        // 2. Persistent MongoDB Binary Fallback (survives ephemeral Render redeploys if Supabase fails)
+        if (!isCloud && fileBuffer.length <= 15 * 1024 * 1024) {
+          if (!isMongoConnected() && (process.env.MONGODB_URI || process.env.MONGO_URI)) {
+            await initMongo(db);
+          }
+          if (isMongoConnected()) {
+            try {
+              const fileId = `file-${Date.now()}-${crypto.randomBytes(4).toString('hex')}${ext}`;
+              await MongoFile.create({
+                _id: fileId,
+                user_id: req.user?.id || '',
+                original_name: file.originalname,
+                mime_type: mime || 'application/octet-stream',
+                size: file.size,
+                data: fileBuffer,
+              });
+              fileUrl = `/api/files/${fileId}`;
+              isCloud = true;
+            } catch (mongoFileErr) {
+              console.warn('[Upload] MongoFile fallback notice:', mongoFileErr.message);
+            }
+          }
         }
 
         return {
@@ -388,6 +421,29 @@ app.post('/api/upload', requireAuth, requireActiveSubscription, upload.array('fi
       attachments,
       attachment: attachments[0] // backward compatibility
     });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Serve persistently stored files from MongoDB Atlas fallback
+app.get('/api/files/:id', async (req, res) => {
+  try {
+    if (!isMongoConnected() && (process.env.MONGODB_URI || process.env.MONGO_URI)) {
+      await initMongo(db);
+    }
+    if (!isMongoConnected()) {
+      return res.status(503).json({ error: 'Cloud file storage unavailable.' });
+    }
+    const fileDoc = await MongoFile.findById(req.params.id).lean();
+    if (!fileDoc || !fileDoc.data) {
+      return res.status(404).json({ error: 'File not found.' });
+    }
+    const buffer = Buffer.isBuffer(fileDoc.data) ? fileDoc.data : Buffer.from(fileDoc.data.buffer || fileDoc.data);
+    res.setHeader('Content-Type', fileDoc.mime_type || 'application/octet-stream');
+    res.setHeader('Content-Disposition', `inline; filename="${encodeURIComponent(fileDoc.original_name || 'file')}"`);
+    res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+    res.send(buffer);
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -819,6 +875,9 @@ app.post('/api/subjects', requireAuth, (req, res) => {
     stmt.run(id, userId, name.trim(), code || '', category || 'General', icon || 'BookOpen', color || '#38bdf8', description || '');
 
     const newSub = db.prepare('SELECT * FROM subjects WHERE id = ?').get(id);
+    if (isMongoConnected() && newSub) {
+      MongoSubject.updateOne({ _id: newSub.id }, { $set: { ...newSub, _id: newSub.id } }, { upsert: true }).catch(() => {});
+    }
     res.status(201).json(newSub);
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -836,6 +895,9 @@ app.put('/api/subjects/:id', requireAuth, (req, res) => {
     `).run(name, code, category, icon, color, description, id, req.user.id);
 
     const updated = db.prepare('SELECT * FROM subjects WHERE id = ?').get(id);
+    if (isMongoConnected() && updated) {
+      MongoSubject.updateOne({ _id: updated.id }, { $set: { ...updated, _id: updated.id } }, { upsert: true }).catch(() => {});
+    }
     res.json(updated);
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -848,6 +910,10 @@ app.delete('/api/subjects/:id', requireAuth, (req, res) => {
     // Set notes that had this subject_id to NULL so notes are never lost
     db.prepare('UPDATE notes SET subject_id = NULL WHERE subject_id = ? AND user_id = ?').run(id, req.user.id);
     db.prepare('DELETE FROM subjects WHERE id = ? AND user_id = ?').run(id, req.user.id);
+    if (isMongoConnected()) {
+      MongoNote.updateMany({ subject_id: id, user_id: req.user.id }, { $set: { subject_id: null } }).catch(() => {});
+      MongoSubject.deleteOne({ _id: id, user_id: req.user.id }).catch(() => {});
+    }
     res.json({ success: true, message: 'Notebook category deleted' });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -989,6 +1055,9 @@ app.post('/api/notes', requireAuth, requireActiveSubscription, (req, res) => {
     );
 
     const createdNote = db.prepare('SELECT * FROM notes WHERE id = ?').get(id);
+    if (isMongoConnected() && createdNote) {
+      MongoNote.updateOne({ _id: createdNote.id }, { $set: { ...createdNote, _id: createdNote.id } }, { upsert: true }).catch(() => {});
+    }
     res.status(201).json({
       ...createdNote,
       tags: safeJsonParse(createdNote.tags, []),
@@ -1059,6 +1128,9 @@ app.put('/api/notes/:id', requireAuth, (req, res) => {
     );
 
     const updatedNote = db.prepare('SELECT * FROM notes WHERE id = ?').get(id);
+    if (isMongoConnected() && updatedNote) {
+      MongoNote.updateOne({ _id: updatedNote.id }, { $set: { ...updatedNote, _id: updatedNote.id } }, { upsert: true }).catch(() => {});
+    }
     res.json({
       ...updatedNote,
       tags: safeJsonParse(updatedNote.tags, []),
@@ -1076,6 +1148,9 @@ app.delete('/api/notes/:id', requireAuth, (req, res) => {
   try {
     const { id } = req.params;
     db.prepare('DELETE FROM notes WHERE id = ? AND user_id = ?').run(id, req.user.id);
+    if (isMongoConnected()) {
+      MongoNote.deleteOne({ _id: id, user_id: req.user.id }).catch(() => {});
+    }
     res.json({ success: true, message: 'Note deleted' });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -1090,6 +1165,9 @@ app.post('/api/notes/:id/toggle-star', requireAuth, (req, res) => {
 
     const newStar = note.starred === 1 ? 0 : 1;
     db.prepare('UPDATE notes SET starred = ? WHERE id = ? AND user_id = ?').run(newStar, id, req.user.id);
+    if (isMongoConnected()) {
+      MongoNote.updateOne({ _id: id, user_id: req.user.id }, { $set: { starred: newStar } }).catch(() => {});
+    }
     res.json({ success: true, starred: newStar });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -1104,6 +1182,9 @@ app.post('/api/notes/:id/toggle-pin', requireAuth, (req, res) => {
 
     const newPinned = note.pinned === 1 ? 0 : 1;
     db.prepare('UPDATE notes SET pinned = ? WHERE id = ? AND user_id = ?').run(newPinned, id, req.user.id);
+    if (isMongoConnected()) {
+      MongoNote.updateOne({ _id: id, user_id: req.user.id }, { $set: { pinned: newPinned } }).catch(() => {});
+    }
     res.json({ success: true, pinned: newPinned });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -1123,6 +1204,9 @@ app.post('/api/notes/:id/toggle-share', requireAuth, (req, res) => {
 
     const newPublic = note.is_public === 1 ? 0 : 1;
     db.prepare('UPDATE notes SET is_public = ?, share_id = ? WHERE id = ? AND user_id = ?').run(newPublic, shareId, id, req.user.id);
+    if (isMongoConnected()) {
+      MongoNote.updateOne({ _id: id, user_id: req.user.id }, { $set: { is_public: newPublic, share_id: shareId } }).catch(() => {});
+    }
 
     res.json({
       success: true,
@@ -1229,6 +1313,13 @@ app.post('/api/settings', requireAuth, (req, res) => {
       VALUES (?, ?, ?)
       ON CONFLICT(user_id, key) DO UPDATE SET value = excluded.value
     `).run(req.user.id, key, value);
+    if (isMongoConnected()) {
+      MongoSetting.updateOne(
+        { _id: `${req.user.id}:${key}` },
+        { $set: { _id: `${req.user.id}:${key}`, user_id: req.user.id, key, value: String(value ?? '') } },
+        { upsert: true }
+      ).catch(() => {});
+    }
 
     res.json({ success: true });
   } catch (err) {
