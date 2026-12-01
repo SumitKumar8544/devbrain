@@ -424,10 +424,20 @@ export const PublicNoteView: React.FC<PublicNoteViewProps> = ({
               Study Links & References
             </h3>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              {note.resource_links.map((link, idx) => (
+              {note.resource_links.map((link, idx) => {
+                const rawCandidate = (link.url || '').trim() || (
+                  /^(https?:\/\/|www\.|[a-z0-9-]+\.[a-z]{2,}\/)/i.test((link.title || '').trim())
+                    ? (link.title || '').trim()
+                    : ''
+                );
+                const resolvedHref = rawCandidate
+                  ? (/^https?:\/\//i.test(rawCandidate) ? rawCandidate : `https://${rawCandidate}`)
+                  : '#';
+
+                return (
                 <a
                   key={idx}
-                  href={link.url}
+                  href={resolvedHref}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="p-4 rounded-2xl bg-slate-900/80 hover:bg-slate-850 border border-slate-800 hover:border-cyan-500/40 transition-all flex items-center justify-between group"
@@ -437,12 +447,13 @@ export const PublicNoteView: React.FC<PublicNoteViewProps> = ({
                       {link.type}
                     </span>
                     <h4 className="text-xs font-bold text-white group-hover:text-cyan-300 truncate">
-                      {link.title}
+                      {link.title || resolvedHref}
                     </h4>
                   </div>
                   <ExternalLink className="w-4 h-4 text-slate-500 group-hover:text-cyan-300 flex-shrink-0" />
                 </a>
-              ))}
+                );
+              })}
             </div>
           </div>
         )}

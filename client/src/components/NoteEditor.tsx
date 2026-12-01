@@ -243,6 +243,24 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
       return;
     }
 
+    const normalizedLinks = resourceLinks
+      .map((link) => {
+        const cleanTitle = (link.title || '').trim();
+        let cleanUrl = (link.url || '').trim();
+        if (!cleanUrl && /^(https?:\/\/|www\.|[a-z0-9-]+\.[a-z]{2,}\/)/i.test(cleanTitle)) {
+          cleanUrl = cleanTitle;
+        }
+        if (cleanUrl && !/^https?:\/\//i.test(cleanUrl)) {
+          cleanUrl = `https://${cleanUrl}`;
+        }
+        return {
+          ...link,
+          title: cleanTitle || cleanUrl,
+          url: cleanUrl,
+        };
+      })
+      .filter((link) => link.title || link.url);
+
     onSave({
       title: title.trim(),
       subject_id: subjectId || null,
@@ -253,7 +271,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
       tags,
       attachments,
       code_snippets: codeSnippets,
-      resource_links: resourceLinks,
+      resource_links: normalizedLinks,
       flashcards,
     });
   };
@@ -820,7 +838,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
           ) : (
             resourceLinks.map((link, idx) => (
               <div key={idx} className="p-4 rounded-xl bg-white dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800 space-y-3 shadow-xs">
-                <div className="flex items-center justify-between gap-3">
+                <div className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 sm:gap-3">
                   <select
                     value={link.type}
                     onChange={(e) => updateLink(idx, 'type', e.target.value as any)}
@@ -838,14 +856,14 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                     type="text"
                     value={link.title}
                     onChange={(e) => updateLink(idx, 'title', e.target.value)}
-                    placeholder="Link Title (e.g. Khan Academy / YouTube Lecture)"
-                    className="flex-1 px-3.5 py-2 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500 placeholder:text-slate-400 dark:placeholder:text-slate-600"
+                    placeholder="Link Title (e.g. YouTube Lecture)"
+                    className="flex-1 min-w-[160px] px-3.5 py-2 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500 placeholder:text-slate-400 dark:placeholder:text-slate-600"
                   />
 
                   <button
                     type="button"
                     onClick={() => removeLink(idx)}
-                    className="p-1.5 rounded-lg text-slate-400 hover:text-rose-500 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+                    className="p-1.5 rounded-lg text-slate-400 hover:text-rose-500 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors shrink-0"
                   >
                     <Trash2 className="w-4 h-4" />
                   </button>

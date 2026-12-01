@@ -665,35 +665,52 @@ export const NoteDetail: React.FC<NoteDetailProps> = ({
             </div>
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              {note.resource_links.map((link, idx) => (
+              {note.resource_links.map((link, idx) => {
+                const rawCandidate = (link.url || '').trim() || (
+                  /^(https?:\/\/|www\.|[a-z0-9-]+\.[a-z]{2,}\/)/i.test((link.title || '').trim())
+                    ? (link.title || '').trim()
+                    : ''
+                );
+                const resolvedHref = rawCandidate
+                  ? (/^https?:\/\//i.test(rawCandidate) ? rawCandidate : `https://${rawCandidate}`)
+                  : '';
+
+                return (
                 <a
                   key={idx}
-                  href={link.url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="group bg-slate-900/70 hover:bg-slate-850 border border-slate-800 hover:border-cyan-500/50 rounded-xl p-4 transition-all duration-200 flex flex-col justify-between"
+                  href={resolvedHref || '#'}
+                  target={resolvedHref ? '_blank' : undefined}
+                  rel={resolvedHref ? 'noopener noreferrer' : undefined}
+                  onClick={(e) => {
+                    if (!resolvedHref) {
+                      e.preventDefault();
+                      toastError('This link has no valid URL. Click Edit to add the URL.');
+                    }
+                  }}
+                  className="group bg-slate-900/70 hover:bg-slate-850 border border-slate-800 hover:border-cyan-500/50 rounded-xl p-4 transition-all duration-200 flex flex-col justify-between overflow-hidden"
                 >
-                  <div>
+                  <div className="min-w-0">
                     <div className="flex items-center justify-between mb-2">
                       <span className="text-xs font-semibold px-2 py-0.5 rounded bg-slate-800 text-slate-300 border border-slate-700">
                         {link.type}
                       </span>
-                      <ExternalLink className="w-4 h-4 text-slate-500 group-hover:text-cyan-400 transition-colors" />
+                      <ExternalLink className="w-4 h-4 text-slate-500 group-hover:text-cyan-400 transition-colors shrink-0" />
                     </div>
-                    <h4 className="text-sm font-bold text-white group-hover:text-cyan-300 transition-colors mb-1">
-                      {link.title}
+                    <h4 className="text-sm font-bold text-white group-hover:text-cyan-300 transition-colors mb-1 break-words">
+                      {link.title || resolvedHref}
                     </h4>
                     {link.description && (
-                      <p className="text-xs text-slate-400 line-clamp-2">
+                      <p className="text-xs text-slate-400 line-clamp-2 break-words">
                         {link.description}
                       </p>
                     )}
                   </div>
                   <div className="mt-3 text-[11px] text-slate-500 truncate group-hover:text-slate-400">
-                    {link.url}
+                    {resolvedHref || 'No URL provided'}
                   </div>
                 </a>
-              ))}
+                );
+              })}
             </div>
           )}
         </div>
