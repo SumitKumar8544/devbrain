@@ -171,8 +171,13 @@ export const NoteDetail: React.FC<NoteDetailProps> = ({
     }
   };
 
+  const imageAttachments = (note.attachments || []).filter((a) => a.type === 'image');
+  const docAttachments = (note.attachments || []).filter((a) => a.type !== 'image');
+
   return (
     <div className="max-w-4xl mx-auto pb-16">
+      {/* Screen-only Interactive Note View */}
+      <div className="print:hidden">
       {/* Lightbox Modal for Photos */}
       {lightboxImage && (
         <div
@@ -500,7 +505,8 @@ export const NoteDetail: React.FC<NoteDetailProps> = ({
                   <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
                     {note.attachments.map((att, idx) => {
                       if (att.type !== 'image') return null;
-                      return (
+
+  return (
                         <div
                           key={att.id || idx}
                           className="group relative bg-slate-950 border border-slate-800 hover:border-cyan-500/50 rounded-xl overflow-hidden shadow-lg transition-all flex flex-col justify-between"
@@ -571,7 +577,8 @@ export const NoteDetail: React.FC<NoteDetailProps> = ({
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     {note.attachments.map((att, idx) => {
                       if (att.type === 'image') return null;
-                      return (
+
+  return (
                         <div
                           key={att.id || idx}
                           className="p-3.5 rounded-xl bg-slate-900/80 border border-slate-800 hover:border-cyan-500/40 transition-all flex items-center justify-between gap-3 group"
@@ -675,7 +682,7 @@ export const NoteDetail: React.FC<NoteDetailProps> = ({
                   ? (/^https?:\/\//i.test(rawCandidate) ? rawCandidate : `https://${rawCandidate}`)
                   : '';
 
-                return (
+  return (
                 <a
                   key={idx}
                   href={resolvedHref || '#'}
@@ -803,7 +810,8 @@ export const NoteDetail: React.FC<NoteDetailProps> = ({
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 {note.flashcards.map((card, idx) => {
                   const isFlipped = flippedCardIndex === idx;
-                  return (
+
+  return (
                     <div
                       key={idx}
                       onClick={() => setFlippedCardIndex(isFlipped ? null : idx)}
@@ -876,6 +884,127 @@ export const NoteDetail: React.FC<NoteDetailProps> = ({
             </button>
           )}
         </div>
+      </div>
+      </div>
+
+      {/* Dedicated Print-Only View: Prints ONLY the note content & uploaded attachments */}
+      <div className="hidden print:block text-slate-900 bg-white space-y-6">
+        <div className="border-b-2 border-slate-300 pb-3">
+          <div className="flex items-center gap-2 text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">
+            {note.subject_name && <span>{note.subject_name}</span>}
+            {note.subject_name && <span>•</span>}
+            <span>{note.difficulty}</span>
+            <span>•</span>
+            <span>{note.status}</span>
+            <span>•</span>
+            <span>Updated {new Date(note.updated_at).toLocaleDateString()}</span>
+          </div>
+          <h1 className="text-2xl font-extrabold text-slate-900">{note.title}</h1>
+          {note.summary && <p className="text-sm text-slate-600 mt-1">{note.summary}</p>}
+        </div>
+
+        {/* Written Note Content */}
+        {note.content && note.content.trim() && (
+          <div className="prose max-w-none text-slate-900 prose-headings:text-slate-900 prose-p:text-slate-800 prose-li:text-slate-800 prose-pre:bg-slate-100 prose-pre:text-slate-900 prose-code:text-slate-900">
+            <ReactMarkdown remarkPlugins={[remarkGfm]}>{note.content}</ReactMarkdown>
+          </div>
+        )}
+
+        {/* Uploaded Photos */}
+        {imageAttachments.length > 0 && (
+          <div className="space-y-3 pt-2">
+            <h2 className="text-sm font-bold uppercase tracking-wider text-slate-700 border-b border-slate-200 pb-1">
+              Uploaded Photos ({imageAttachments.length})
+            </h2>
+            <div className="grid grid-cols-2 gap-4">
+              {imageAttachments.map((img, idx) => (
+                <div key={img.id || idx} className="break-inside-avoid border border-slate-200 rounded-lg p-2">
+                  <img src={img.url} alt={img.name} className="w-full max-h-72 object-contain rounded" />
+                  <p className="text-[11px] text-slate-600 mt-1 truncate">{img.name}</p>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Uploaded PDFs & Documents */}
+        {docAttachments.length > 0 && (
+          <div className="space-y-2 pt-2 break-inside-avoid">
+            <h2 className="text-sm font-bold uppercase tracking-wider text-slate-700 border-b border-slate-200 pb-1">
+              Uploaded Documents & PDFs ({docAttachments.length})
+            </h2>
+            <ul className="list-disc pl-5 space-y-1 text-xs text-slate-800">
+              {docAttachments.map((doc, idx) => (
+                <li key={doc.id || idx}>
+                  <span className="font-semibold">{doc.name}</span>
+                  {doc.size ? ` (${formatFileSize(doc.size)})` : ''}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+
+        {/* Saved Links & Bookmarks */}
+        {note.resource_links && note.resource_links.length > 0 && (
+          <div className="space-y-2 pt-2 break-inside-avoid">
+            <h2 className="text-sm font-bold uppercase tracking-wider text-slate-700 border-b border-slate-200 pb-1">
+              Links & Bookmarks ({note.resource_links.length})
+            </h2>
+            <ul className="list-disc pl-5 space-y-1 text-xs text-slate-800">
+              {note.resource_links.map((link, idx) => {
+                const rawCandidate = (link.url || '').trim() || (
+                  /^(https?:\/\/|www\.|[a-z0-9-]+\.[a-z]{2,}\/)/i.test((link.title || '').trim())
+                    ? (link.title || '').trim()
+                    : ''
+                );
+                const resolvedHref = rawCandidate
+                  ? (/^https?:\/\//i.test(rawCandidate) ? rawCandidate : `https://${rawCandidate}`)
+                  : '';
+
+  return (
+                  <li key={idx}>
+                    <span className="font-semibold">{link.title || resolvedHref}</span>
+                    {resolvedHref && resolvedHref !== link.title ? ` — ${resolvedHref}` : ''}
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        )}
+
+        {/* Code Snippets & Formulas */}
+        {note.code_snippets && note.code_snippets.length > 0 && (
+          <div className="space-y-3 pt-2">
+            <h2 className="text-sm font-bold uppercase tracking-wider text-slate-700 border-b border-slate-200 pb-1">
+              Code & Formulas ({note.code_snippets.length})
+            </h2>
+            {note.code_snippets.map((snip, idx) => (
+              <div key={idx} className="break-inside-avoid border border-slate-200 rounded-lg p-3 bg-slate-50">
+                <p className="text-xs font-bold text-slate-800 mb-1">
+                  {snip.title || `Snippet ${idx + 1}`} ({snip.language || 'text'})
+                </p>
+                <pre className="text-[11px] font-mono whitespace-pre-wrap text-slate-900">{snip.code}</pre>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {/* Flashcards */}
+        {note.flashcards && note.flashcards.length > 0 && (
+          <div className="space-y-2 pt-2">
+            <h2 className="text-sm font-bold uppercase tracking-wider text-slate-700 border-b border-slate-200 pb-1">
+              Flashcards ({note.flashcards.length})
+            </h2>
+            <div className="space-y-2">
+              {note.flashcards.map((card, idx) => (
+                <div key={idx} className="break-inside-avoid border border-slate-200 rounded p-2.5 text-xs">
+                  <p className="font-bold text-slate-900">Q{idx + 1}: {card.question}</p>
+                  <p className="text-slate-700 mt-0.5">A: {card.answer}</p>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Share & Export Modal */}
