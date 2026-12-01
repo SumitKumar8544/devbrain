@@ -141,3 +141,16 @@ export interface VaultStats {
   interviewReady: number;
   subjects: (Subject & { note_count: number })[];
 }
+
+export interface Reminder {
+  id: string;
+  user_id?: string;
+  note_id?: string | null;
+  note_title?: string | null;
+  title: string;
+  message?: string;
+  remind_at: string;
+  is_completed: number;
+  notified: number;
+  created_at?: string;
+}

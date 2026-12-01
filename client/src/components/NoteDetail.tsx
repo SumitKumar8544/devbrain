@@ -28,7 +28,8 @@ import {
   X,
   Share2,
   Pin,
-  Printer
+  Printer,
+  Bell
 } from 'lucide-react';
 import { ShareModal } from './ShareModal';
 import { PDFModal } from './PDFModal';
@@ -42,6 +43,7 @@ interface NoteDetailProps {
   onToggleStar: (id: string, e: React.MouseEvent) => void;
   onAskAIAction: (note: Note, action: string) => void;
   onNoteUpdated?: (note: Note) => void;
+  onSetReminder?: (note: Note) => void;
 }
 
 export const NoteDetail: React.FC<NoteDetailProps> = ({
@@ -52,6 +54,7 @@ export const NoteDetail: React.FC<NoteDetailProps> = ({
   onToggleStar,
   onAskAIAction,
   onNoteUpdated,
+  onSetReminder,
 }) => {
   const { success, error: toastError } = useToast();
   const [note, setNote] = useState<Note>(initialNote);
@@ -225,6 +228,18 @@ export const NoteDetail: React.FC<NoteDetailProps> = ({
           >
             <Star className={`w-4 h-4 ${note.starred ? 'text-amber-500 fill-amber-500' : ''}`} />
           </button>
+
+          {/* Set Study Reminder */}
+          {onSetReminder && (
+            <button
+              type="button"
+              onClick={() => onSetReminder(note)}
+              className="p-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400 hover:text-amber-500 hover:bg-slate-100 dark:hover:bg-slate-800 transition-all shadow-xs"
+              title="Set Revision Reminder for this Note"
+            >
+              <Bell className="w-4 h-4" />
+            </button>
+          )}
 
           {/* Share Modal Trigger */}
           <button

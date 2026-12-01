@@ -111,6 +111,23 @@ const FileSchema = new mongoose.Schema(
 );
 export const MongoFile = mongoose.models.UploadedFile || mongoose.model('UploadedFile', FileSchema);
 
+// Reminder schema for MongoDB Atlas (Persistent Study Reminders across redeploys)
+const ReminderSchema = new mongoose.Schema(
+  {
+    _id: { type: String, required: true },
+    user_id: { type: String, required: true, index: true },
+    note_id: { type: String, default: null },
+    title: { type: String, required: true },
+    message: { type: String, default: '' },
+    remind_at: { type: String, required: true },
+    is_completed: { type: Number, default: 0 },
+    notified: { type: Number, default: 0 },
+    created_at: { type: String, default: () => new Date().toISOString() },
+  },
+  { versionKey: false }
+);
+export const MongoReminder = mongoose.models.Reminder || mongoose.model('Reminder', ReminderSchema);
+
 /**
  * Clean and normalize MongoDB URI (removing angle brackets if accidentally left in password)
  */
@@ -271,6 +288,28 @@ export async function syncAllFromMongoToSQLite(sqliteDb) {
     for (const st of mongoSettings) {
       try {
         insertSetting.run(st.user_id, st.key, st.value || '');
+      } catch {}
+    }
+
+    // 4b. Restore Reminders
+    const mongoReminders = await MongoReminder.find({}).lean();
+    const insertRem = sqliteDb.prepare(`
+      INSERT OR REPLACE INTO reminders (id, user_id, note_id, title, message, remind_at, is_completed, notified, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `);
+    for (const r of mongoReminders) {
+      try {
+        insertRem.run(
+          r._id,
+          r.user_id,
+          r.note_id || null,
+          r.title,
+          r.message || '',
+          r.remind_at,
+          r.is_completed ? 1 : 0,
+          r.notified ? 1 : 0,
+          r.created_at || new Date().toISOString()
+        );
       } catch {}
     }
 

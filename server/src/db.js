@@ -100,6 +100,19 @@ export function initDB() {
       created_at TEXT DEFAULT (datetime('now')),
       FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
     );
+
+    CREATE TABLE IF NOT EXISTS reminders (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      note_id TEXT,
+      title TEXT NOT NULL,
+      message TEXT DEFAULT '',
+      remind_at TEXT NOT NULL,
+      is_completed INTEGER DEFAULT 0,
+      notified INTEGER DEFAULT 0,
+      created_at TEXT DEFAULT (datetime('now')),
+      FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+    );
   `);
 
   // Ensure attachments, universal user columns, and 3-month trial subscription columns exist

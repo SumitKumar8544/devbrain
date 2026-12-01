@@ -19,7 +19,8 @@ import {
   Clock,
   Crown,
   Zap,
-  Menu
+  Menu,
+  Bell
 } from 'lucide-react';
 
 interface NavbarProps {
@@ -38,6 +39,8 @@ interface NavbarProps {
   onOpenSubscription?: () => void;
   onToggleMobileMenu?: () => void;
   isMobileMenuOpen?: boolean;
+  onOpenReminders?: () => void;
+  pendingRemindersCount?: number;
 }
 
 export const Navbar: React.FC<NavbarProps> = ({
@@ -55,6 +58,8 @@ export const Navbar: React.FC<NavbarProps> = ({
   onOpenSubscription,
   onToggleMobileMenu,
   isMobileMenuOpen,
+  onOpenReminders,
+  pendingRemindersCount = 0,
 }) => {
   const { theme, toggleTheme } = useTheme();
 
@@ -129,6 +134,23 @@ export const Navbar: React.FC<NavbarProps> = ({
           <div className="hidden md:block">
             <FocusTimer />
           </div>
+
+          {/* Study Reminders Bell */}
+          {onOpenReminders && (
+            <button
+              type="button"
+              onClick={onOpenReminders}
+              title="Study & Revision Reminders"
+              className="relative p-1.5 sm:p-2 rounded-xl bg-white/70 dark:bg-slate-950/50 backdrop-blur-md border border-white/80 dark:border-white/10 text-slate-600 dark:text-slate-300 hover:text-amber-500 dark:hover:text-amber-400 transition-all shadow-xs"
+            >
+              <Bell className="w-4 h-4" />
+              {pendingRemindersCount > 0 && (
+                <span className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-amber-500 text-slate-950 text-[9px] font-black flex items-center justify-center shadow-xs">
+                  {pendingRemindersCount > 9 ? '9+' : pendingRemindersCount}
+                </span>
+              )}
+            </button>
+          )}
 
           {/* Stats Toggle (Desktop/Tablet; also in Mobile Drawer) */}
           <button

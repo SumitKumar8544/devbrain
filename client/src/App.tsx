@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import type { Note, Subject, VaultStats, User } from './types';
+import type { Note, Subject, VaultStats, User, Reminder } from './types';
 import { api } from './services/api';
 import { AuthScreen } from './components/AuthScreen';
 import { Navbar } from './components/Navbar';
@@ -15,6 +15,7 @@ import { PublicNoteView } from './components/PublicNoteView';
 import { CommandPalette } from './components/CommandPalette';
 import { WhiteboardCanvas } from './components/WhiteboardCanvas';
 import { SubscriptionModal } from './components/SubscriptionModal';
+import { ReminderModal } from './components/ReminderModal';
 import { useToast } from './context/ToastContext';
 import {
   FolderPlus,
@@ -42,7 +43,7 @@ import {
 } from 'lucide-react';
 
 export function App() {
-  const { success, error: toastError } = useToast();
+  const { success, error: toastError, info } = useToast();
   const [currentUser, setCurrentUser] = useState<User | null>(null);
   const [authChecking, setAuthChecking] = useState(true);
 
@@ -99,6 +100,9 @@ export function App() {
   const [isSubscriptionModalOpen, setIsSubscriptionModalOpen] = useState(false);
   const [subscriptionReason, setSubscriptionReason] = useState<'expired' | 'upgrade' | 'ai_limit'>('upgrade');
   const [copilotAction, setCopilotAction] = useState<{ note: Note; action: string } | null>(null);
+  const [reminders, setReminders] = useState<Reminder[]>([]);
+  const [isReminderModalOpen, setIsReminderModalOpen] = useState(false);
+  const [reminderNoteContext, setReminderNoteContext] = useState<Note | null>(null);
 
   // Global Keyboard Shortcuts (Ctrl+K, Ctrl+N, Ctrl+J)
   useEffect(() => {
@@ -143,14 +147,16 @@ export function App() {
           setCurrentUser(res.user);
           try {
             setLoading(true);
-            const [subs, st, fetchedNotes] = await Promise.all([
+            const [subs, st, fetchedNotes, fetchedReminders] = await Promise.all([
               api.getSubjects(),
               api.getStats().catch(() => null),
               api.getNotes(),
+              api.getReminders().catch(() => []),
             ]);
             setSubjects(subs || []);
             setStats(st);
             setNotes(fetchedNotes || []);
+            setReminders(fetchedReminders || []);
           } catch (e) {
             console.error('Initial vault load error:', e);
           } finally {
@@ -202,6 +208,41 @@ export function App() {
     }
   }, []);
 
+  const refreshReminders = async () => {
+    try {
+      const list = await api.getReminders();
+      setReminders(list || []);
+    } catch {}
+  };
+
+  // Live background study reminder watcher (checks every 15s)
+  useEffect(() => {
+    if (!currentUser || reminders.length === 0) return;
+
+    const checkDueReminders = () => {
+      const now = Date.now();
+      reminders.forEach((rem) => {
+        if (!rem.is_completed && !rem.notified && new Date(rem.remind_at).getTime() <= now) {
+          info(`⏰ Study Reminder: ${rem.title}${rem.message ? ` — ${rem.message}` : ''}`, 'Reminder Due');
+          if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+            try {
+              new Notification('DevBrain Study Reminder', {
+                body: `${rem.title}${rem.message ? `\n${rem.message}` : ''}`,
+                icon: '/favicon.svg',
+              });
+            } catch {}
+          }
+          setReminders((prev) => prev.map((r) => (r.id === rem.id ? { ...r, notified: 1 } : r)));
+          api.updateReminder(rem.id, { notified: 1 }).catch(() => {});
+        }
+      });
+    };
+
+    checkDueReminders();
+    const interval = setInterval(checkDueReminders, 15000);
+    return () => clearInterval(interval);
+  }, [currentUser, reminders, info]);
+
   const loadData = async () => {
     if (!currentUser && !api.getUserId()) return;
     try {
@@ -238,6 +279,7 @@ export function App() {
     setCurrentUser(null);
     setNotes([]);
     setSubjects([]);
+    setReminders([]);
     setVaultLoaded(false);
     setActiveNote(null);
     setIsEditing(false);
@@ -485,6 +527,11 @@ export function App() {
         }}
         onToggleMobileMenu={() => setIsMobileMenuOpen((prev) => !prev)}
         isMobileMenuOpen={isMobileMenuOpen}
+        onOpenReminders={() => {
+          setReminderNoteContext(null);
+          setIsReminderModalOpen(true);
+        }}
+        pendingRemindersCount={reminders.filter((r) => !r.is_completed).length}
       />
 
       {/* Mobile Navigation Drawer */}
@@ -700,6 +747,10 @@ export function App() {
               onNoteUpdated={(updatedNote) => {
                 setActiveNote(updatedNote);
                 loadData();
+              }}
+              onSetReminder={(note) => {
+                setReminderNoteContext(note);
+                setIsReminderModalOpen(true);
               }}
             />
           ) : vaultLoaded && notes.length === 0 && subjects.length === 0 && !searchQuery ? (
@@ -1020,6 +1071,23 @@ export function App() {
         onOpenSubscription={() => {
           setSubscriptionReason('upgrade');
           setIsSubscriptionModalOpen(true);
+        }}
+      />
+
+      {/* Study Reminders Modal */}
+      <ReminderModal
+        isOpen={isReminderModalOpen}
+        onClose={() => {
+          setIsReminderModalOpen(false);
+          setReminderNoteContext(null);
+        }}
+        reminders={reminders}
+        onRemindersChanged={refreshReminders}
+        notes={notes}
+        initialNote={reminderNoteContext}
+        onOpenNote={(noteId) => {
+          const found = notes.find((n) => n.id === noteId);
+          if (found) handleSelectNote(found);
         }}
       />
 

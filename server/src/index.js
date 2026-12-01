@@ -21,6 +21,7 @@ import {
   MongoNote,
   MongoSetting,
   MongoFile,
+  MongoReminder,
 } from './mongo.js';
 import client from 'prom-client';
 
@@ -1336,6 +1337,140 @@ app.post('/api/settings', requireAuth, async (req, res) => {
       } catch (e) { console.warn('⚠️ [MongoDB] Setting save notice:', e.message); }
     }
 
+    res.json({ success: true });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// ==========================================
+// 6. STUDY REMINDERS (PERSISTENT IN SQLITE + MONGODB)
+// ==========================================
+app.get('/api/reminders', requireAuth, (req, res) => {
+  try {
+    const rows = db.prepare(`
+      SELECT r.*, n.title as note_title
+      FROM reminders r
+      LEFT JOIN notes n ON r.note_id = n.id
+      WHERE r.user_id = ?
+      ORDER BY r.is_completed ASC, r.remind_at ASC
+    `).all(req.user.id);
+    res.json(rows);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.post('/api/reminders', requireAuth, async (req, res) => {
+  try {
+    const userId = req.user.id;
+    const { title, message, remind_at, note_id } = req.body;
+    if (!title || !remind_at) {
+      return res.status(400).json({ error: 'Title and reminder time are required.' });
+    }
+
+    const id = `rem-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`;
+    const now = new Date().toISOString();
+    const cleanTitle = String(title).trim().slice(0, 140);
+    const cleanMsg = message ? String(message).trim().slice(0, 400) : '';
+
+    db.prepare(`
+      INSERT INTO reminders (id, user_id, note_id, title, message, remind_at, is_completed, notified, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, 0, 0, ?)
+    `).run(id, userId, note_id || null, cleanTitle, cleanMsg, remind_at, now);
+
+    const created = db.prepare(`
+      SELECT r.*, n.title as note_title
+      FROM reminders r
+      LEFT JOIN notes n ON r.note_id = n.id
+      WHERE r.id = ?
+    `).get(id);
+
+    if (isMongoConnected() && created) {
+      try {
+        await MongoReminder.updateOne(
+          { _id: created.id },
+          {
+            $set: {
+              _id: created.id,
+              user_id: userId,
+              note_id: created.note_id || null,
+              title: created.title,
+              message: created.message || '',
+              remind_at: created.remind_at,
+              is_completed: 0,
+              notified: 0,
+              created_at: now,
+            },
+          },
+          { upsert: true }
+        );
+      } catch (e) {
+        console.warn('⚠️ [MongoDB] Reminder save notice:', e.message);
+      }
+    }
+
+    res.status(201).json(created);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.put('/api/reminders/:id', requireAuth, async (req, res) => {
+  try {
+    const { id } = req.params;
+    const existing = db.prepare('SELECT * FROM reminders WHERE id = ? AND user_id = ?').get(id, req.user.id);
+    if (!existing) {
+      return res.status(404).json({ error: 'Reminder not found.' });
+    }
+
+    const title = req.body.title !== undefined ? String(req.body.title).trim() : existing.title;
+    const message = req.body.message !== undefined ? String(req.body.message).trim() : existing.message;
+    const remind_at = req.body.remind_at !== undefined ? req.body.remind_at : existing.remind_at;
+    const is_completed = req.body.is_completed !== undefined ? (req.body.is_completed ? 1 : 0) : existing.is_completed;
+    const notified = req.body.notified !== undefined ? (req.body.notified ? 1 : 0) : existing.notified;
+
+    db.prepare(`
+      UPDATE reminders
+      SET title = ?, message = ?, remind_at = ?, is_completed = ?, notified = ?
+      WHERE id = ? AND user_id = ?
+    `).run(title, message, remind_at, is_completed, notified, id, req.user.id);
+
+    const updated = db.prepare(`
+      SELECT r.*, n.title as note_title
+      FROM reminders r
+      LEFT JOIN notes n ON r.note_id = n.id
+      WHERE r.id = ?
+    `).get(id);
+
+    if (isMongoConnected() && updated) {
+      try {
+        await MongoReminder.updateOne(
+          { _id: id },
+          { $set: { title, message, remind_at, is_completed, notified } }
+        );
+      } catch (e) {
+        console.warn('⚠️ [MongoDB] Reminder update notice:', e.message);
+      }
+    }
+
+    res.json(updated);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.delete('/api/reminders/:id', requireAuth, async (req, res) => {
+  try {
+    const { id } = req.params;
+    db.prepare('DELETE FROM reminders WHERE id = ? AND user_id = ?').run(id, req.user.id);
+    if (isMongoConnected()) {
+      try {
+        await MongoReminder.deleteOne({ _id: id, user_id: req.user.id });
+      } catch (e) {
+        console.warn('⚠️ [MongoDB] Reminder delete notice:', e.message);
+      }
+    }
     res.json({ success: true });
   } catch (err) {
     res.status(500).json({ error: err.message });

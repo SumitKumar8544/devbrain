@@ -1,4 +1,4 @@
-import type { Note, Subject, VaultStats, User, Attachment } from '../types';
+import type { Note, Subject, VaultStats, User, Attachment, Reminder } from '../types';
 
 const RAW_API_URL = import.meta.env.VITE_API_URL || '';
 export const API_URL = RAW_API_URL.replace(/\/+$/, '');
@@ -576,6 +576,53 @@ class ApiService {
     const json = await res.json();
     if (!res.ok) throw new Error(json.error || 'Failed to verify Stripe payment');
     return json;
+  }
+
+  // ================= Study Reminders =================
+  async getReminders(): Promise<Reminder[]> {
+    const res = await fetch(`${API_BASE}/reminders`, {
+      headers: this.getHeaders(),
+    });
+    if (!res.ok) throw new Error('Failed to fetch reminders');
+    return res.json();
+  }
+
+  async createReminder(data: {
+    title: string;
+    message?: string;
+    remind_at: string;
+    note_id?: string | null;
+  }): Promise<Reminder> {
+    const res = await fetch(`${API_BASE}/reminders`, {
+      method: 'POST',
+      headers: this.getHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify(data),
+    });
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.error || 'Failed to create reminder');
+    return json;
+  }
+
+  async updateReminder(
+    id: string,
+    data: Partial<Pick<Reminder, 'title' | 'message' | 'remind_at' | 'is_completed' | 'notified'>>
+  ): Promise<Reminder> {
+    const res = await fetch(`${API_BASE}/reminders/${id}`, {
+      method: 'PUT',
+      headers: this.getHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify(data),
+    });
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.error || 'Failed to update reminder');
+    return json;
+  }
+
+  async deleteReminder(id: string): Promise<void> {
+    const res = await fetch(`${API_BASE}/reminders/${id}`, {
+      method: 'DELETE',
+      headers: this.getHeaders(),
+    });
+    if (!res.ok) throw new Error('Failed to delete reminder');
   }
 }
 
