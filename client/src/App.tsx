@@ -218,7 +218,7 @@ export function App() {
     } catch {}
   };
 
-  // Live background study reminder watcher (checks every 15s & pops up in front)
+  // Live background study reminder watcher (exact-second timeout + 1s fallback interval)
   useEffect(() => {
     if (!currentUser || reminders.length === 0) return;
 
@@ -239,30 +239,51 @@ export function App() {
       } catch {}
     };
 
+    const triggerPopupFor = (due: Reminder) => {
+      setDueReminderPopup((current) => current || due);
+      playReminderChime();
+      if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+        try {
+          new Notification('DevBrain Study Reminder', {
+            body: `${due.title}${due.message ? `\n${due.message}` : ''}`,
+            icon: '/favicon.svg',
+          });
+        } catch {}
+      }
+      setReminders((prev) => prev.map((r) => (r.id === due.id ? { ...r, notified: 1 } : r)));
+      api.updateReminder(due.id, { notified: 1 }).catch(() => {});
+    };
+
     const checkDueReminders = () => {
       const now = Date.now();
       const due = reminders.find(
         (rem) => !rem.is_completed && !rem.notified && new Date(rem.remind_at).getTime() <= now
       );
       if (due) {
-        setDueReminderPopup(due);
-        playReminderChime();
-        if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
-          try {
-            new Notification('DevBrain Study Reminder', {
-              body: `${due.title}${due.message ? `\n${due.message}` : ''}`,
-              icon: '/favicon.svg',
-            });
-          } catch {}
-        }
-        setReminders((prev) => prev.map((r) => (r.id === due.id ? { ...r, notified: 1 } : r)));
-        api.updateReminder(due.id, { notified: 1 }).catch(() => {});
+        triggerPopupFor(due);
       }
     };
 
     checkDueReminders();
-    const interval = setInterval(checkDueReminders, 15000);
-    return () => clearInterval(interval);
+
+    // Schedule exact timeout for the nearest upcoming reminder
+    const pendingUpcoming = reminders
+      .filter((rem) => !rem.is_completed && !rem.notified && new Date(rem.remind_at).getTime() > Date.now())
+      .sort((a, b) => new Date(a.remind_at).getTime() - new Date(b.remind_at).getTime());
+
+    let exactTimer: ReturnType<typeof setTimeout> | null = null;
+    if (pendingUpcoming.length > 0) {
+      const delayMs = Math.max(0, new Date(pendingUpcoming[0].remind_at).getTime() - Date.now());
+      if (delayMs <= 2147483647) {
+        exactTimer = setTimeout(checkDueReminders, delayMs + 50);
+      }
+    }
+
+    const interval = setInterval(checkDueReminders, 1000);
+    return () => {
+      if (exactTimer) clearTimeout(exactTimer);
+      clearInterval(interval);
+    };
   }, [currentUser, reminders]);
 
   const loadData = async () => {

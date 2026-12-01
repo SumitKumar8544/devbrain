@@ -454,6 +454,8 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
             </label>
             <div className="flex items-center gap-1.5 flex-wrap">
               {[
+                { label: '+1m', mins: 1 },
+                { label: '+5m', mins: 5 },
                 { label: '+15m', mins: 15 },
                 { label: '+1 hr', mins: 60 },
                 { label: 'Tomorrow 9 AM', mins: 0, tomorrow: true },
@@ -474,7 +476,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                       `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`
                     );
                   }}
-                  className="px-2 py-0.5 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-amber-500/15 border border-slate-200 dark:border-slate-700 text-[10px] font-semibold text-slate-600 dark:text-slate-300 hover:text-amber-600 dark:hover:text-amber-300 transition-colors"
+                  className="px-2 py-0.5 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-amber-500/15 border border-slate-200 dark:border-slate-700 text-[10px] font-semibold text-slate-600 dark:text-slate-300 hover:text-amber-600 dark:hover:text-amber-300 transition-colors cursor-pointer"
                 >
                   {preset.label}
                 </button>
@@ -483,7 +485,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                 <button
                   type="button"
                   onClick={() => setReminderAt('')}
-                  className="px-2 py-0.5 rounded-lg bg-rose-50 dark:bg-rose-950/40 text-[10px] font-semibold text-rose-500 hover:bg-rose-100"
+                  className="px-2 py-0.5 rounded-lg bg-rose-50 dark:bg-rose-950/40 text-[10px] font-semibold text-rose-500 hover:bg-rose-100 cursor-pointer"
                 >
                   Clear
                 </button>
@@ -500,11 +502,16 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
               className="w-full pl-9 pr-3.5 py-2 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-100 text-xs font-medium focus:outline-none focus:ring-2 focus:ring-amber-500/20 focus:border-amber-500 transition-all"
             />
           </div>
-          {reminderAt && (
-            <p className="text-[11px] text-amber-600 dark:text-amber-400 mt-1 font-medium">
-              🔔 You will get a popup alert on {new Date(reminderAt).toLocaleString()}
-            </p>
-          )}
+          {reminderAt && (() => {
+            const targetMs = new Date(reminderAt).getTime();
+            const diffMin = Math.round((targetMs - Date.now()) / 60000);
+            const relText = diffMin <= 0 ? 'immediately upon saving' : diffMin < 60 ? `in ~${diffMin} min` : `in ~${(diffMin / 60).toFixed(1)} hr`;
+            return (
+              <p className="text-[11px] text-amber-600 dark:text-amber-400 mt-1 font-medium">
+                🔔 Popup alert scheduled {relText} ({new Date(reminderAt).toLocaleString()})
+              </p>
+            );
+          })()}
         </div>
       </div>
 
