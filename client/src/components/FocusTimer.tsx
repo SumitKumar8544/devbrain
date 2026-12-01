@@ -113,7 +113,12 @@ export const FocusTimer: React.FC = () => {
 
       {/* Popover Card */}
       {isOpen && (
-        <div className="absolute right-0 top-11 z-50 w-72 p-4 rounded-2xl bg-white/95 dark:bg-slate-900/98 border border-slate-200 dark:border-slate-800 shadow-2xl shadow-slate-900/15 dark:shadow-black/80 backdrop-blur-xl animate-in fade-in zoom-in-95">
+        <>
+          <div
+            className="fixed inset-0 z-40 sm:hidden"
+            onClick={() => setIsOpen(false)}
+          />
+          <div className="fixed inset-x-4 top-24 sm:absolute sm:inset-x-auto sm:right-0 sm:top-11 z-50 sm:w-72 p-4 rounded-2xl bg-white/95 dark:bg-slate-900/98 border border-slate-200 dark:border-slate-800 shadow-2xl shadow-slate-900/15 dark:shadow-black/80 backdrop-blur-xl animate-in fade-in zoom-in-95">
           <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800 mb-3">
             <div className="flex items-center gap-2">
               <div className="w-6 h-6 rounded-md bg-amber-500/15 dark:bg-amber-500/20 border border-amber-500/30 dark:border-amber-500/40 flex items-center justify-center text-amber-600 dark:text-amber-400">
@@ -205,6 +210,7 @@ export const FocusTimer: React.FC = () => {
             <span className="font-bold text-amber-600 dark:text-amber-400">🔥 {sprintsCount}</span>
           </div>
         </div>
+        </>
       )}
     </div>
   );

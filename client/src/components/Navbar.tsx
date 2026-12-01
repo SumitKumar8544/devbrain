@@ -18,7 +18,8 @@ import {
   Moon,
   Clock,
   Crown,
-  Zap
+  Zap,
+  Menu
 } from 'lucide-react';
 
 interface NavbarProps {
@@ -35,6 +36,8 @@ interface NavbarProps {
   totalNotes: number;
   onOpenCommandPalette?: () => void;
   onOpenSubscription?: () => void;
+  onToggleMobileMenu?: () => void;
+  isMobileMenuOpen?: boolean;
 }
 
 export const Navbar: React.FC<NavbarProps> = ({
@@ -50,28 +53,40 @@ export const Navbar: React.FC<NavbarProps> = ({
   showStats,
   onOpenCommandPalette,
   onOpenSubscription,
+  onToggleMobileMenu,
+  isMobileMenuOpen,
 }) => {
   const { theme, toggleTheme } = useTheme();
 
   return (
-    <header className="sticky top-0 z-40 bg-white/70 dark:bg-slate-900/65 backdrop-blur-xl border-b border-white/60 dark:border-white/10 px-4 lg:px-6 py-3 transition-colors shadow-xs">
-      <div className="max-w-7xl mx-auto flex items-center justify-between gap-4">
+    <header className="sticky top-0 z-40 bg-white/75 dark:bg-slate-900/75 backdrop-blur-xl border-b border-white/60 dark:border-white/10 px-3 sm:px-4 lg:px-6 py-2.5 sm:py-3 transition-colors shadow-xs">
+      <div className="max-w-7xl mx-auto flex items-center justify-between gap-2 sm:gap-4">
         
-        {/* Brand Logo & Title */}
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-2xl bg-gradient-to-tr from-cyan-500 to-blue-600 flex items-center justify-center shadow-lg shadow-cyan-500/25 text-white font-bold border border-white/20">
-            <Brain className="w-6 h-6 animate-pulse" />
+        {/* Brand Logo & Title + Mobile Menu Toggle */}
+        <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+          {onToggleMobileMenu && (
+            <button
+              type="button"
+              onClick={onToggleMobileMenu}
+              aria-label={isMobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
+              className="md:hidden p-2 rounded-xl bg-white/70 dark:bg-slate-950/50 border border-white/80 dark:border-white/10 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors shrink-0"
+            >
+              {isMobileMenuOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
+            </button>
+          )}
+          <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl sm:rounded-2xl bg-gradient-to-tr from-cyan-500 to-blue-600 flex items-center justify-center shadow-lg shadow-cyan-500/25 text-white font-bold border border-white/20 shrink-0">
+            <Brain className="w-5 h-5 sm:w-6 sm:h-6 animate-pulse" />
           </div>
-          <div>
-            <div className="flex items-center gap-2">
-              <span className="font-extrabold text-xl tracking-tight bg-gradient-to-r from-sky-600 via-blue-600 to-indigo-600 dark:from-cyan-400 dark:to-blue-400 bg-clip-text text-transparent">
+          <div className="min-w-0">
+            <div className="flex items-center gap-1.5 sm:gap-2">
+              <span className="font-extrabold text-lg sm:text-xl tracking-tight bg-gradient-to-r from-sky-600 via-blue-600 to-indigo-600 dark:from-cyan-400 dark:to-blue-400 bg-clip-text text-transparent truncate">
                 DevBrain
               </span>
-              <span className="px-1.5 py-0.5 text-[10px] font-bold bg-sky-500/10 dark:bg-cyan-950/80 text-sky-600 dark:text-cyan-400 border border-sky-400/30 dark:border-cyan-800/60 rounded-full shadow-2xs">
+              <span className="hidden sm:inline-block px-1.5 py-0.5 text-[10px] font-bold bg-sky-500/10 dark:bg-cyan-950/80 text-sky-600 dark:text-cyan-400 border border-sky-400/30 dark:border-cyan-800/60 rounded-full shadow-2xs">
                 VAULT
               </span>
             </div>
-            <p className="text-[11px] text-slate-500 dark:text-slate-400 font-medium hidden sm:block">
+            <p className="text-[11px] text-slate-500 dark:text-slate-400 font-medium hidden sm:block truncate">
               {user ? `${user.name}'s Knowledge Vault` : 'Personal Study & Document Notebook'}
             </p>
           </div>
@@ -109,15 +124,17 @@ export const Navbar: React.FC<NavbarProps> = ({
         </div>
 
         {/* Actions Group */}
-        <div className="flex items-center gap-2">
-          {/* Deep Focus Revision Sprint Timer */}
-          <FocusTimer />
+        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          {/* Deep Focus Revision Sprint Timer (Desktop/Tablet) */}
+          <div className="hidden md:block">
+            <FocusTimer />
+          </div>
 
-          {/* Stats Toggle */}
+          {/* Stats Toggle (Desktop/Tablet; also in Mobile Drawer) */}
           <button
             onClick={onToggleStats}
             title="Knowledge Vault Analytics"
-            className={`p-2 rounded-xl border transition-all ${
+            className={`hidden sm:flex p-2 rounded-xl border transition-all ${
               showStats
                 ? 'bg-sky-500/15 border-sky-500/40 text-sky-600 dark:text-cyan-300 shadow-xs'
                 : 'bg-white/70 dark:bg-slate-950/50 backdrop-blur-md border border-white/80 dark:border-white/10 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 shadow-xs'
@@ -129,7 +146,8 @@ export const Navbar: React.FC<NavbarProps> = ({
           {/* AI Copilot Toggle */}
           <button
             onClick={onToggleCopilot}
-            className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl border text-xs font-bold transition-all shadow-xs ${
+            title="AI Study Copilot"
+            className={`flex items-center gap-1.5 px-2.5 sm:px-3.5 py-1.5 rounded-xl border text-xs font-bold transition-all shadow-xs ${
               isCopilotOpen
                 ? 'bg-gradient-to-r from-purple-600 to-indigo-600 text-white border-purple-400 shadow-md shadow-purple-500/20'
                 : 'bg-purple-50/70 dark:bg-purple-950/40 backdrop-blur-md text-purple-600 dark:text-purple-300 border-purple-200/60 dark:border-purple-900/60 hover:bg-purple-100/80 dark:hover:bg-purple-900/50'
@@ -181,7 +199,8 @@ export const Navbar: React.FC<NavbarProps> = ({
           {/* New Note Button */}
           <button
             onClick={onNewNote}
-            className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-sky-500 via-blue-600 to-indigo-600 hover:from-sky-400 hover:to-indigo-500 text-white text-xs font-bold shadow-md shadow-sky-500/25 transition-all hover:scale-[1.02] active:scale-[0.98] border border-white/20"
+            title="Create New Note"
+            className="flex items-center gap-1 sm:gap-1.5 px-2.5 sm:px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-sky-500 via-blue-600 to-indigo-600 hover:from-sky-400 hover:to-indigo-500 text-white text-xs font-bold shadow-md shadow-sky-500/25 transition-all hover:scale-[1.02] active:scale-[0.98] border border-white/20"
           >
             <Plus className="w-4 h-4" />
             <span className="hidden sm:inline">New Note</span>
@@ -191,7 +210,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           <button
             onClick={toggleTheme}
             title={theme === 'dark' ? 'Switch to Bright Mode' : 'Switch to Dark Mode'}
-            className="p-2 rounded-xl bg-white/70 dark:bg-slate-950/50 backdrop-blur-md border border-white/80 dark:border-white/10 text-slate-500 dark:text-slate-400 hover:text-amber-500 transition-all flex items-center justify-center shadow-xs"
+            className="p-1.5 sm:p-2 rounded-xl bg-white/70 dark:bg-slate-950/50 backdrop-blur-md border border-white/80 dark:border-white/10 text-slate-500 dark:text-slate-400 hover:text-amber-500 transition-all flex items-center justify-center shadow-xs"
           >
             {theme === 'dark' ? (
               <Sun className="w-4 h-4 text-amber-400 hover:scale-110 transition-transform" />
@@ -204,14 +223,14 @@ export const Navbar: React.FC<NavbarProps> = ({
           <button
             onClick={onOpenSettings}
             title="Account & Data Preferences"
-            className="p-2 rounded-xl bg-white/70 dark:bg-slate-950/50 backdrop-blur-md border border-white/80 dark:border-white/10 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 transition-all shadow-xs"
+            className="p-1.5 sm:p-2 rounded-xl bg-white/70 dark:bg-slate-950/50 backdrop-blur-md border border-white/80 dark:border-white/10 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 transition-all shadow-xs"
           >
             <Settings className="w-4 h-4" />
           </button>
 
-          {/* User Profile & Logout */}
+          {/* User Profile & Logout (Desktop/Tablet; also in Mobile Drawer) */}
           {user && (
-            <div className="flex items-center gap-2 pl-2 border-l border-slate-200 dark:border-slate-800">
+            <div className="hidden sm:flex items-center gap-2 pl-2 border-l border-slate-200 dark:border-slate-800">
               <div className="w-7 h-7 rounded-full bg-gradient-to-tr from-sky-400 to-indigo-500 text-white flex items-center justify-center text-xs font-bold shadow-xs">
                 {user.name.charAt(0).toUpperCase()}
               </div>
@@ -236,18 +255,27 @@ export const Navbar: React.FC<NavbarProps> = ({
 
       </div>
 
-      {/* Mobile Search Bar */}
-      <div className="mt-2.5 md:hidden">
-        <div className="relative">
+      {/* Mobile Search & Quick Sprint Bar */}
+      <div className="mt-2.5 md:hidden flex items-center gap-2">
+        <div className="relative flex-1 min-w-0">
           <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
           <input
             type="text"
             value={searchQuery}
             onChange={(e) => onSearchChange(e.target.value)}
-            placeholder="Search notes, photos, PDFs, links..."
-            className="w-full pl-9 pr-8 py-2 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 text-xs rounded-xl border border-slate-200 dark:border-slate-800 focus:outline-none focus:border-cyan-500 font-medium"
+            placeholder="Search notes, PDFs, links..."
+            className="w-full pl-9 pr-8 py-2 bg-slate-50/90 dark:bg-slate-950/80 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 text-xs rounded-xl border border-slate-200 dark:border-slate-800 focus:outline-none focus:border-cyan-500 font-medium"
           />
+          {searchQuery && (
+            <button
+              onClick={() => onSearchChange('')}
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 p-0.5"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          )}
         </div>
+        <FocusTimer />
       </div>
     </header>
   );

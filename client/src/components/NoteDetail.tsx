@@ -188,16 +188,17 @@ export const NoteDetail: React.FC<NoteDetailProps> = ({
       )}
 
       {/* Top Bar Navigation & Actions */}
-      <div className="flex items-center justify-between gap-4 mb-6">
+      <div className="flex flex-wrap items-center justify-between gap-2 sm:gap-4 mb-5 sm:mb-6">
         <button
           onClick={onBack}
           className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition-all text-xs font-semibold shadow-xs"
         >
           <ArrowLeft className="w-4 h-4" />
-          <span>Back to Notes</span>
+          <span className="hidden sm:inline">Back to Notes</span>
+          <span className="sm:hidden">Back</span>
         </button>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
           {/* Pin Button */}
           <button
             onClick={handleTogglePin}

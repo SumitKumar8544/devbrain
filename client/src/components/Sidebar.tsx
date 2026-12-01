@@ -50,7 +50,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   };
 
   return (
-    <aside className="w-64 bg-white/60 dark:bg-slate-900/50 backdrop-blur-xl border-r border-white/60 dark:border-white/10 p-4 flex flex-col h-[calc(100vh-61px)] overflow-y-auto transition-colors">
+    <aside className="w-full md:w-64 bg-white/95 md:bg-white/60 dark:bg-slate-900/95 md:dark:bg-slate-900/50 backdrop-blur-xl md:border-r border-white/60 dark:border-white/10 p-4 flex flex-col h-full md:h-[calc(100dvh-61px)] overflow-y-auto transition-colors">
       {/* Quick Filters */}
       <div className="mb-6">
         <h3 className="text-[11px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 mb-2 px-2">

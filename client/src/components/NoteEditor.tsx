@@ -264,9 +264,9 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
   return (
     <div className="max-w-4xl mx-auto pb-20">
       {/* Editor Header */}
-      <div className="flex items-center justify-between gap-4 mb-6">
+      <div className="flex flex-wrap items-center justify-between gap-3 sm:gap-4 mb-5 sm:mb-6">
         <div>
-          <h2 className="text-xl font-extrabold text-slate-900 dark:text-white">
+          <h2 className="text-lg sm:text-xl font-extrabold text-slate-900 dark:text-white">
             {initialNote ? 'Edit Note' : 'Create New Note'}
           </h2>
           <p className="text-xs text-slate-500 dark:text-slate-400">
@@ -274,7 +274,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 ml-auto">
           <button
             onClick={onCancel}
             className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-semibold transition-all shadow-xs"

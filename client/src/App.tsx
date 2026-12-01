@@ -35,7 +35,10 @@ import {
   Clock,
   Brain,
   Crown,
-  AlertTriangle
+  AlertTriangle,
+  X,
+  LogOut,
+  BarChart3
 } from 'lucide-react';
 
 export function App() {
@@ -87,6 +90,7 @@ export function App() {
 
   // Modals & Drawers
   const [isCopilotOpen, setIsCopilotOpen] = useState(false);
+  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [showStats, setShowStats] = useState(false);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [isSubjectModalOpen, setIsSubjectModalOpen] = useState(false);
@@ -479,7 +483,135 @@ export function App() {
           setSubscriptionReason('upgrade');
           setIsSubscriptionModalOpen(true);
         }}
+        onToggleMobileMenu={() => setIsMobileMenuOpen((prev) => !prev)}
+        isMobileMenuOpen={isMobileMenuOpen}
       />
+
+      {/* Mobile Navigation Drawer */}
+      {isMobileMenuOpen && (
+        <div className="fixed inset-0 z-50 md:hidden flex">
+          <div
+            className="fixed inset-0 bg-slate-950/60 backdrop-blur-xs"
+            onClick={() => setIsMobileMenuOpen(false)}
+          />
+          <div className="relative z-10 w-72 max-w-[85vw] h-full bg-white dark:bg-slate-900 border-r border-slate-200 dark:border-slate-800 flex flex-col shadow-2xl animate-in slide-in-from-left duration-200">
+            {/* Drawer Header */}
+            <div className="p-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="w-8 h-8 rounded-full bg-gradient-to-tr from-sky-400 to-indigo-500 text-white flex items-center justify-center text-xs font-bold shrink-0">
+                  {currentUser.name.charAt(0).toUpperCase()}
+                </div>
+                <div className="min-w-0">
+                  <p className="text-xs font-bold text-slate-900 dark:text-white truncate">{currentUser.name}</p>
+                  <p className="text-[10px] text-slate-500 dark:text-slate-400 truncate">{currentUser.role || 'Learner'}</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsMobileMenuOpen(false)}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* Quick Mobile Actions (Stats & Plan) */}
+            <div className="px-4 pt-3 pb-2 flex items-center gap-2 border-b border-slate-100 dark:border-slate-800/70">
+              <button
+                type="button"
+                onClick={() => {
+                  setShowStats((prev) => !prev);
+                  setIsMobileMenuOpen(false);
+                }}
+                className={`flex-1 flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-xl text-xs font-semibold border transition-all ${
+                  showStats
+                    ? 'bg-sky-500/15 border-sky-500/40 text-sky-600 dark:text-cyan-300'
+                    : 'bg-slate-50 dark:bg-slate-800/70 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200'
+                }`}
+              >
+                <BarChart3 className="w-3.5 h-3.5" />
+                <span>Analytics</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setSubscriptionReason('upgrade');
+                  setIsSubscriptionModalOpen(true);
+                  setIsMobileMenuOpen(false);
+                }}
+                className={`flex-1 flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-xl text-xs font-bold border transition-all ${
+                  currentUser.subscription?.isSubscribed
+                    ? 'bg-emerald-500/15 border-emerald-500/35 text-emerald-600 dark:text-emerald-300'
+                    : currentUser.subscription?.isTrialExpired
+                    ? 'bg-gradient-to-r from-amber-500 to-rose-500 text-white border-amber-400'
+                    : 'bg-sky-500/15 border-sky-500/30 text-sky-600 dark:text-sky-300'
+                }`}
+              >
+                <Crown className="w-3.5 h-3.5" />
+                <span>
+                  {currentUser.subscription?.isSubscribed
+                    ? 'PRO'
+                    : currentUser.subscription?.isTrialExpired
+                    ? 'Upgrade'
+                    : `Trial: ${currentUser.subscription?.daysLeftInTrial ?? 90}d`}
+                </span>
+              </button>
+            </div>
+
+            {/* Sidebar Links */}
+            <div className="flex-1 overflow-y-auto">
+              <Sidebar
+                subjects={subjects}
+                activeSubjectId={activeSubjectId}
+                onSelectSubject={(id) => {
+                  setActiveSubjectId(id);
+                  setActiveNote(null);
+                  setIsEditing(false);
+                  setIsCreating(false);
+                  setIsMobileMenuOpen(false);
+                }}
+                activeFilter={activeFilter}
+                onSelectFilter={(f) => {
+                  setActiveFilter(f);
+                  setActiveNote(null);
+                  setIsEditing(false);
+                  setIsCreating(false);
+                  setIsMobileMenuOpen(false);
+                }}
+                activeTag={activeTag}
+                onSelectTag={(t) => {
+                  setActiveTag(t);
+                  setActiveNote(null);
+                  setIsEditing(false);
+                  setIsCreating(false);
+                  setIsMobileMenuOpen(false);
+                }}
+                notes={notes}
+                onAddSubject={() => {
+                  setIsMobileMenuOpen(false);
+                  setIsSubjectModalOpen(true);
+                }}
+                onDeleteSubject={handleDeleteSubject}
+              />
+            </div>
+
+            {/* Drawer Footer Logout */}
+            <div className="p-3 border-t border-slate-200 dark:border-slate-800">
+              <button
+                type="button"
+                onClick={() => {
+                  setIsMobileMenuOpen(false);
+                  handleLogout();
+                }}
+                className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl bg-rose-50 dark:bg-rose-950/30 text-rose-600 dark:text-rose-400 border border-rose-200 dark:border-rose-900/50 text-xs font-bold"
+              >
+                <LogOut className="w-4 h-4" />
+                <span>Log out of Vault</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       <div className="flex-1 flex overflow-hidden">
         {/* Left Sidebar */}
@@ -508,7 +640,7 @@ export function App() {
         </div>
 
         {/* Central Workspace */}
-        <main className="flex-1 overflow-y-auto px-4 sm:px-8 py-6">
+        <main className="flex-1 min-w-0 overflow-y-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-6">
           {/* 3-Month Free Trial Expired Warning Banner */}
           {currentUser?.subscription?.isTrialExpired && !currentUser?.subscription?.isSubscribed && (
             <div className="mb-6 p-4.5 rounded-2xl bg-gradient-to-r from-amber-500/15 via-rose-500/15 to-purple-500/15 border border-amber-500/40 shadow-lg flex flex-col sm:flex-row sm:items-center justify-between gap-4 animate-in fade-in">
@@ -686,12 +818,12 @@ export function App() {
                   </div>
 
                   {/* Difficulty Filter */}
-                  <div className="flex items-center bg-white/70 dark:bg-slate-900/60 backdrop-blur-md border border-white/80 dark:border-white/10 rounded-full p-1 text-xs shadow-xs">
+                  <div className="flex items-center max-w-full overflow-x-auto no-scrollbar bg-white/70 dark:bg-slate-900/60 backdrop-blur-md border border-white/80 dark:border-white/10 rounded-full p-1 text-xs shadow-xs">
                     {(['All', 'Beginner', 'Intermediate', 'Advanced'] as const).map((diff) => (
                       <button
                         key={diff}
                         onClick={() => setDifficultyFilter(diff)}
-                        className={`px-3 py-1 rounded-full font-semibold transition-all ${
+                        className={`px-2.5 sm:px-3 py-1 rounded-full whitespace-nowrap font-semibold transition-all ${
                           difficultyFilter === diff
                             ? 'bg-white dark:bg-slate-800 text-sky-600 dark:text-sky-300 shadow-xs'
                             : 'text-slate-500 hover:text-slate-900 dark:hover:text-slate-200 font-medium'
